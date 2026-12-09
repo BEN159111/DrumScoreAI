@@ -4,6 +4,20 @@
 
 这是为你「UVR 分轨 → 鼓点识别 → 鼓谱制作」这条流程做的全自动版本：不用再手动开 UVR、REAPER、MuseScore 来回倒腾。
 
+![界面](docs/images/gui.png)
+
+## 📦 下载（不会用代码的直接下这个）
+
+**[⬇ Download DrumScoreAI v1.0（Windows 整合包，517MB）](../../releases/latest)**
+
+整合包里已经包含 Python 运行环境搭建脚本、**MuseScore**、**Demucs 分轨模型**，解压后右键运行 `setup.ps1`，再双击 `DrumScoreAI.exe` 即可，不需要另外安装任何东西。
+
+> 仓库里只有源码（12MB）；完整的可运行包在 **Releases** 页面。
+
+生成的鼓谱长这样（五线谱，每行 4 小节，可直接打印）：
+
+![示例谱面](docs/images/score.png)
+
 ---
 
 ## 1. 怎么用（傻瓜式）
@@ -185,3 +199,23 @@ git add .gitattributes
 
 ⚠️ 但这会占 **≈720MB** LFS 配额（GitHub 免费额度 1GB 存储 + 1GB/月流量），克隆也很慢。
 更常见的做法是把这两个目录打成 zip 放到 **Release** 里，README 里给下载链接。
+
+本项目就是这么做的：代码在仓库，517MB 整合包在 [Releases](../../releases)。
+
+---
+
+## 9. 用到的开源项目
+
+| 项目 | 用途 | 许可 |
+|---|---|---|
+| [Demucs](https://github.com/facebookresearch/demucs) | 人声/鼓/贝斯/其他 四轨分离 | MIT |
+| [ADTOF-pytorch](https://github.com/MZehren/ADTOF) | 鼓点帧级识别（5 类鼓件） | 见 `ADTOF-pytorch-main/LICENSE` |
+| [librosa](https://librosa.org/) | 节拍/速度估计 | ISC |
+| [MuseScore](https://musescore.org/) | `.mscx` → PDF 排版导出（仅整合包内，不随仓库分发） | GPL-3.0 |
+| [PyTorch](https://pytorch.org/) | 推理后端 | BSD-3 |
+
+`demucs-main/`、`ADTOF-pytorch-main/` 是上述项目的源码副本，仅为离线安装方便而内置，版权归原作者所有。
+
+---
+
+*本项目仅供个人学习与音乐分析使用，请勿用于传播受版权保护的乐谱。*
