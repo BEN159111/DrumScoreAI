@@ -1,4 +1,4 @@
-"""Measure horizontal centres of noteheads in a rendered bar."""
+﻿"""Measure horizontal centres of noteheads in a rendered bar."""
 
 import sys
 from pathlib import Path
@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import dsai.score as S  # noqa: E402
 
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 
 
 def build(path: Path, mode: str) -> None:

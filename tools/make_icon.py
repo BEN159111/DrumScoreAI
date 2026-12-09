@@ -1,4 +1,4 @@
-"""Generate the application icon (dark rounded square + blue drum)."""
+﻿"""Generate the application icon (dark rounded square + blue drum)."""
 
 from pathlib import Path
 
@@ -35,7 +35,7 @@ for x0, y0, x1, y1 in [
 for x, y in [(S * 0.30, S * 0.78), (S * 0.70, S * 0.78)]:
     d.ellipse([x - w * 1.1, y - w * 1.1, x + w * 1.1, y + w * 1.1], fill=(255, 214, 120, 255))
 
-out = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\assets")
+out = Path(r"D:\TOOLS\DrumScoreAI\assets")
 out.mkdir(parents=True, exist_ok=True)
 png = out / "icon.png"
 img.resize((256, 256), Image.LANCZOS).save(png)

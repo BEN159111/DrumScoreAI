@@ -1,11 +1,11 @@
-"""Score candidate time signatures for a song and report the best fit."""
+﻿"""Score candidate time signatures for a song and report the best fit."""
 
 import sys
 from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI")
+ROOT = Path(r"D:\TOOLS\DrumScoreAI")
 sys.path.insert(0, str(ROOT))
 
 from dsai.beats import estimate, find_downbeat_phase  # noqa: E402

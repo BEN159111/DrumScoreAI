@@ -1,4 +1,4 @@
-"""Synthetic 6/8 click track: check the tempo/bar maths."""
+﻿"""Synthetic 6/8 click track: check the tempo/bar maths."""
 
 import sys
 from pathlib import Path
@@ -24,7 +24,7 @@ for k in range(int(dur / eighth)):
     seg = np.zeros(length, dtype=np.float32)
     seg[: length] = click
     y[i:i + length] += seg
-path = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out\click68.wav")
+path = Path(r"D:\TOOLS\DrumScoreAI\out\click68.wav")
 sf.write(str(path), y, sr)
 
 for ts in [(6, 8), (4, 4)]:

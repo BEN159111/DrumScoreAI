@@ -1,11 +1,11 @@
-"""Compare 4/4 vs 3/4 fit on the MyGO song using downbeat hit rates."""
+﻿"""Compare 4/4 vs 3/4 fit on the MyGO song using downbeat hit rates."""
 
 import sys
 from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI")
+ROOT = Path(r"D:\TOOLS\DrumScoreAI")
 sys.path.insert(0, str(ROOT))
 
 from dsai.beats import estimate, find_downbeat_phase  # noqa: E402

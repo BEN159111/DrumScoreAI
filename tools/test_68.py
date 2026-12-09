@@ -1,4 +1,4 @@
-"""6/8 smoke test: build a chart straight from synthetic onsets (no audio)."""
+﻿"""6/8 smoke test: build a chart straight from synthetic onsets (no audio)."""
 
 import sys
 from pathlib import Path
@@ -28,6 +28,6 @@ for bar in range(8):
 bars = prepare(onsets, grid)
 bars = finish(bars, grid, drums_wav=None)
 chart = to_chart(bars, grid, "6/8 test", "test")
-out = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out\six-eight.mscx")
+out = Path(r"D:\TOOLS\DrumScoreAI\out\six-eight.mscx")
 chart.save(out)
 print("wrote", out, "bars", len(chart.bars), "bar16", chart.bar16, "group16", chart.group16)

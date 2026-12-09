@@ -1,4 +1,4 @@
-"""Try three vertical placements for the cymbal line and compare visually."""
+﻿"""Try three vertical placements for the cymbal line and compare visually."""
 
 import subprocess
 import sys
@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import dsai.score as S  # noqa: E402
 
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 
 hits = [(p, 42) for p in range(0, 16, 2)]
 hits += [(0, 36), (8, 36), (4, 38), (12, 38)]

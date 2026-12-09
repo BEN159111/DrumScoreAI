@@ -1,4 +1,4 @@
-"""Render a synthetic 4-bar chart to check the notation pipeline."""
+﻿"""Render a synthetic 4-bar chart to check the notation pipeline."""
 
 import sys
 from pathlib import Path
@@ -31,5 +31,5 @@ for b in range(8):
 w = ChartWriter("18 And Life", composer="Skid Row", tempo=90,
                 subtitle="drum chart test")
 w.bars = bars
-p = w.save(Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out\chart_test.mscx"))
+p = w.save(Path(r"D:\TOOLS\DrumScoreAI\out\chart_test.mscx"))
 print("wrote", p)

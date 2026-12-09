@@ -1,4 +1,4 @@
-"""Look at where ADTOF onsets land on the beat grid."""
+﻿"""Look at where ADTOF onsets land on the beat grid."""
 
 import sys
 from collections import Counter, defaultdict
@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dsai.transcribe import pick_peaks  # noqa: E402
 
-act = np.load(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\work\activations.npy")
+act = np.load(r"D:\TOOLS\DrumScoreAI\work\activations.npy")
 ons = pick_peaks(act)
 
 period = 60.0 / 90.0

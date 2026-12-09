@@ -1,4 +1,4 @@
-"""Minimal 2-bar notation check: beams, voices, vertical placement."""
+﻿"""Minimal 2-bar notation check: beams, voices, vertical placement."""
 
 import sys
 from pathlib import Path
@@ -15,5 +15,5 @@ hits.append((0, 49))
 
 w = ChartWriter("Beam test", tempo=90)
 w.bars = [Bar(hits=hits), Bar(hits=hits)]
-p = w.save(Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out\beam_test.mscx"))
+p = w.save(Path(r"D:\TOOLS\DrumScoreAI\out\beam_test.mscx"))
 print("wrote", p)

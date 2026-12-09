@@ -1,4 +1,4 @@
-"""Can MuseScore align voice 2 with voice 1 via the voiceOffset style?"""
+﻿"""Can MuseScore align voice 2 with voice 1 via the voiceOffset style?"""
 
 import sys
 from pathlib import Path
@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import dsai.score as S  # noqa: E402
 
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 
 # two voices: hats up (voice 1), drums down (voice 2)
 DRUMS = [

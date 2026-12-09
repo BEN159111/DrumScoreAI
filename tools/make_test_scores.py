@@ -1,4 +1,4 @@
-"""Generate two small test scores to learn how MuseScore renders drum notation.
+﻿"""Generate two small test scores to learn how MuseScore renders drum notation.
 
 test3.musicxml : MusicXML with real GM pitches in a "Drumset" part.
 test4.mscx     : hand-written native MuseScore file with a 1-line percussion staff.
@@ -6,7 +6,7 @@ test4.mscx     : hand-written native MuseScore file with a 1-line percussion sta
 
 from pathlib import Path
 
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 OUT.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------------------------------------------- MusicXML

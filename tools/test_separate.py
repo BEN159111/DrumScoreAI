@@ -1,4 +1,4 @@
-"""Quick demucs separation test using the local UVR model weights."""
+﻿"""Quick demucs separation test using the local UVR model weights."""
 
 import sys
 import time
@@ -7,7 +7,7 @@ from pathlib import Path
 import soundfile as sf
 import torch
 
-ROOT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI")
+ROOT = Path(r"D:\TOOLS\DrumScoreAI")
 from demucs.apply import apply_model  # noqa: E402
 from demucs.pretrained import get_model  # noqa: E402
 

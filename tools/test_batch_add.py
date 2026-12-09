@@ -1,11 +1,11 @@
-"""Verify that adding files while a batch is running is picked up and shown."""
+﻿"""Verify that adding files while a batch is running is picked up and shown."""
 
 import sys
 import time
 import tkinter as tk
 from pathlib import Path
 
-ROOT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI")
+ROOT = Path(r"D:\TOOLS\DrumScoreAI")
 sys.path.insert(0, str(ROOT))
 
 import gui  # noqa: E402

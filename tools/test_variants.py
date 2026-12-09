@@ -1,4 +1,4 @@
-"""Try variations of the mscx drum definition to find what makes <line> work."""
+﻿"""Try variations of the mscx drum definition to find what makes <line> work."""
 
 import re
 import sys
@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dsai.score import Bar, ChartWriter  # noqa: E402
 
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 
 hits = []
 for i in range(0, 16, 2):

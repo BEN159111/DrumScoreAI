@@ -1,11 +1,11 @@
-"""Check the conservative auto-meter guess on known 4/4 songs."""
+﻿"""Check the conservative auto-meter guess on known 4/4 songs."""
 
 import sys
 from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI")
+ROOT = Path(r"D:\TOOLS\DrumScoreAI")
 sys.path.insert(0, str(ROOT))
 
 from dsai.beats import suggest_meter  # noqa: E402

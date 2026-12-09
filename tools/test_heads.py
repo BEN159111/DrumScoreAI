@@ -1,4 +1,4 @@
-"""Render every candidate notehead so we can pick a clean 'x' for hi-hats."""
+﻿"""Render every candidate notehead so we can pick a clean 'x' for hi-hats."""
 
 import sys
 from pathlib import Path
@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import dsai.score as S  # noqa: E402
 
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 
 HEADS = ["cross", "x", "xcircle", "plus", "slash", "diamond", "triangle-up",
          "heavy-x", "xblack", "noteheadX", "normal"]

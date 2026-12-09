@@ -1,8 +1,8 @@
-"""Calibrate where <line> values land on MuseScore's 1-line percussion staff."""
+﻿"""Calibrate where <line> values land on MuseScore's 1-line percussion staff."""
 
 from pathlib import Path
 
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 
 LINE_VALUES = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6]
 BASE = 40

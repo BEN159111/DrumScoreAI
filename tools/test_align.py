@@ -1,4 +1,4 @@
-"""Render a controlled bar to inspect cross-voice notehead alignment."""
+﻿"""Render a controlled bar to inspect cross-voice notehead alignment."""
 
 import sys
 from pathlib import Path
@@ -14,5 +14,5 @@ hits += [(0, 36), (8, 36), (4, 38), (12, 38)]
 
 w = ChartWriter("align", tempo=90)
 w.bars = [Bar(hits=hits)] * 2
-p = w.save(Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out\align.mscx"))
+p = w.save(Path(r"D:\TOOLS\DrumScoreAI\out\align.mscx"))
 print("wrote", p)

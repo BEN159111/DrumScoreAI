@@ -1,4 +1,4 @@
-"""Calibration with the exact staff settings used by the chart writer."""
+﻿"""Calibration with the exact staff settings used by the chart writer."""
 
 import sys
 from pathlib import Path
@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dsai import score  # noqa: E402
 
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 LINES = list(range(-6, 7))
 
 # patch drumset: one pitch per line value, voice 1 so they all appear up-stem

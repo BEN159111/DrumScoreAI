@@ -1,4 +1,4 @@
-"""Measure where each <line> value lands on the 1-line staff (lineDistance=2)."""
+﻿"""Measure where each <line> value lands on the 1-line staff (lineDistance=2)."""
 
 import subprocess
 import sys
@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import dsai.score as S  # noqa: E402
 
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 LINES = list(range(-7, 3))
 
 # whole notes never get a stem, so each x-head is an isolated blob

@@ -1,4 +1,4 @@
-"""Compare two ways of avoiding cross-voice notehead displacement."""
+﻿"""Compare two ways of avoiding cross-voice notehead displacement."""
 
 import sys
 from pathlib import Path
@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import dsai.score as S  # noqa: E402
 
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 
 hits = []
 for p in range(0, 16, 2):

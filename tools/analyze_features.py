@@ -1,4 +1,4 @@
-"""Inspect acoustic features per ADTOF class to design re-classification rules."""
+﻿"""Inspect acoustic features per ADTOF class to design re-classification rules."""
 
 import sys
 from pathlib import Path
@@ -10,9 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from dsai.features import Analyzer  # noqa: E402
 from dsai.transcribe import pick_peaks  # noqa: E402
 
-act = np.load(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\work\activations.npy")
+act = np.load(r"D:\TOOLS\DrumScoreAI\work\activations.npy")
 ons = pick_peaks(act)
-an = Analyzer(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\work\stems\drums.wav")
+an = Analyzer(r"D:\TOOLS\DrumScoreAI\work\stems\drums.wav")
 
 rows = []
 for o in ons:

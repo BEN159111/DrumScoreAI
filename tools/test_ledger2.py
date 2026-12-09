@@ -1,11 +1,11 @@
-"""Try the per-staff property placement for hiding ledger lines."""
+﻿"""Try the per-staff property placement for hiding ledger lines."""
 
 import subprocess
 import time
 from pathlib import Path
 
 SRC = Path(r"C:\Users\WFX\Desktop\DSH\18 and Life - Skid Row_鼓谱\18 and Life - Skid Row.mscx")
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 
 src = SRC.read_text(encoding="utf-8")
 variants = {

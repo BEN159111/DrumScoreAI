@@ -1,4 +1,4 @@
-"""Try to hide the ledger lines that MuseScore draws on the 1-line drum staff."""
+﻿"""Try to hide the ledger lines that MuseScore draws on the 1-line drum staff."""
 
 import subprocess
 import sys
@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 SRC = Path(r"C:\Users\WFX\Desktop\DSH\18 and Life - Skid Row_鼓谱\18 and Life - Skid Row.mscx")
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 PATCHES = {
     "llA": ('<lineDistance>2</lineDistance>',
             '<lineDistance>2</lineDistance>\n          <showLedgerLinesPercussion>0</showLedgerLinesPercussion>'),

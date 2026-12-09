@@ -1,4 +1,4 @@
-"""Measure the horizontal offset between voice-1 and voice-2 noteheads."""
+﻿"""Measure the horizontal offset between voice-1 and voice-2 noteheads."""
 
 import sys
 from pathlib import Path
@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import dsai.score as S  # noqa: E402
 
-OUT = Path(r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out")
+OUT = Path(r"D:\TOOLS\DrumScoreAI\out")
 
 TWO = [
     (36, "Bass Drum", 1, "normal", 2, 2),

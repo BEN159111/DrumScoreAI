@@ -1,4 +1,4 @@
-"""Probe: is the window outline controlled by DWMWA_BORDER_COLOR?"""
+﻿"""Probe: is the window outline controlled by DWMWA_BORDER_COLOR?"""
 
 import ctypes
 import tkinter as tk
@@ -21,7 +21,7 @@ for attr, val in [(20, 1), (35, 0x00201F1C), (36, 0x000000FF), (33, 2)]:
 
 root.update()
 root.after(1200, lambda: ImageGrab.grab().save(
-    r"C:\Users\WFX\Desktop\DSH\DrumScoreAI\out\probe2.png"))
+    r"D:\TOOLS\DrumScoreAI\out\probe2.png"))
 root.after(2500, root.destroy)
 root.mainloop()
 print("saved")
