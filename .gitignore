@@ -1,0 +1,14 @@
+# ---- runtime / caches -------------------------------------------------
+.venv/
+__pycache__/
+*.pyc
+work/
+out/
+*.mscz
+
+# ---- big binary assets (not committed; see docs/SETUP.md) --------------
+models/
+vendor/
+
+# ---- user output -------------------------------------------------------
+*_鼓谱/

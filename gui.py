@@ -1,0 +1,494 @@
+"""DrumScoreAI 图形界面（深色主题 / 高 DPI / 进度条）。
+
+启动：双击 DrumScoreAI.exe，或 `启动鼓谱生成器.bat`。
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import queue
+import subprocess
+import sys
+import threading
+import traceback
+from pathlib import Path
+
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+try:
+    from tkinterdnd2 import DND_FILES, TkinterDnD
+
+    _HAS_DND = True
+except Exception:
+    _HAS_DND = False
+    TkinterDnD = None
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+AUDIO_TYPES = [
+    ("音频文件", "*.mp3 *.wav *.flac *.m4a *.aac *.ogg *.wma *.aiff"),
+    ("所有文件", "*.*"),
+]
+
+# ---------------------------------------------------------------- palette
+BG = "#17181c"
+PANEL = "#202228"
+PANEL2 = "#272a32"
+FG = "#e6e8ee"
+MUTED = "#8b90a0"
+ACCENT = "#4c8dff"
+ACCENT_HI = "#6aa1ff"
+OK = "#4ad08a"
+ERR = "#ff6b6b"
+
+STAGES = [
+    ("分离鼓组", 0.02, 0.32),
+    ("识别鼓点", 0.34, 0.64),
+    ("节拍网格", 0.66, 0.80),
+    ("多轮投票", 0.80, 0.90),
+    ("排版导出", 0.90, 1.0),
+]
+
+
+def enable_dpi_awareness() -> float:
+    """Make the window crisp on scaled displays; return the scale factor."""
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # per-monitor
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+    try:
+        hdc = ctypes.windll.user32.GetDC(0)
+        dpi = ctypes.windll.gdi32.GetDeviceCaps(hdc, 88)  # LOGPIXELSX
+        ctypes.windll.user32.ReleaseDC(0, hdc)
+        return max(1.0, dpi / 96.0)
+    except Exception:
+        return 1.0
+
+
+def apply_dark_titlebar(root) -> None:
+    """Paint the native title bar dark (Windows 10/11)."""
+    try:
+        root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+        if not hwnd:
+            hwnd = root.winfo_id()
+        on = ctypes.c_int(1)
+        # 20 = DWMWA_USE_IMMERSIVE_DARK_MODE, 19 = same on older Win10 builds
+        for attr in (20, 19):
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(on), ctypes.sizeof(on))
+        # 35 = caption colour, 36 = border colour, 34 = text colour (Win11)
+        caption = ctypes.c_int(0x00201F1C)   # 0x00BBGGRR
+        border = ctypes.c_int(0x00201F1C)
+        text = ctypes.c_int(0x00ECEAE6)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption), 4)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(border), 4)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(text), 4)
+    except Exception:
+        pass
+
+
+class QueueWriter:
+    def __init__(self, q: queue.Queue):
+        self.q = q
+
+    def write(self, text: str) -> None:
+        if text:
+            self.q.put(("log", text))
+
+    def flush(self) -> None:
+        pass
+
+
+class Expander(tk.Frame):
+    """A click-to-open settings row (like the Windows 11 settings tiles)."""
+
+    def __init__(self, master, title: str, var, choices, scale: float = 1.0,
+                 width_title: int = 9):
+        super().__init__(master, bg=BG)
+        self.var = var
+        self.choices = choices
+        self.scale = scale
+        self._open = False
+        font = ("Microsoft YaHei UI", int(10 * scale))
+
+        self.header = tk.Frame(self, bg=BG, cursor="hand2")
+        self.header.pack(fill="x")
+        self.lbl_title = tk.Label(self.header, text=title, width=width_title, anchor="w",
+                                  bg=BG, fg=MUTED, font=font)
+        self.lbl_title.pack(side="left")
+        self.lbl_value = tk.Label(self.header, text="", anchor="w", bg=BG, fg=FG, font=font)
+        self.lbl_value.pack(side="left")
+        self.lbl_arrow = tk.Label(self.header, text="▾", bg=BG, fg=MUTED, font=font)
+        self.lbl_arrow.pack(side="right", padx=(0, int(8 * scale)))
+
+        self.detail = tk.Frame(self, bg=BG)
+        for value, label in choices:
+            ttk.Radiobutton(self.detail, text=label, value=value, variable=var,
+                            command=self._picked).pack(anchor="w",
+                                                       padx=(int(110 * scale), int(2 * scale)))
+
+        for w in (self.header, self.lbl_title, self.lbl_value, self.lbl_arrow):
+            w.bind("<Button-1>", self.toggle)
+            w.bind("<Enter>", self._hover_on)
+            w.bind("<Leave>", self._hover_off)
+        var.trace_add("write", lambda *_a: self._refresh())
+        self._refresh()
+
+    def _hover_on(self, _e=None):
+        for w in (self.header, self.lbl_title, self.lbl_value, self.lbl_arrow):
+            w.configure(bg=PANEL2)
+
+    def _hover_off(self, _e=None):
+        for w in (self.header, self.lbl_title, self.lbl_value, self.lbl_arrow):
+            w.configure(bg=BG)
+
+    def _refresh(self):
+        label = dict(self.choices).get(self.var.get(), "")
+        self.lbl_value.configure(text=f"    {label}")
+
+    def _picked(self):
+        self._refresh()
+        self.after(80, self.collapse)
+
+    def toggle(self, _e=None):
+        self.collapse() if self._open else self.expand()
+
+    def expand(self):
+        if not self._open:
+            self.detail.pack(fill="x", pady=(0, int(4 * self.scale)))
+            self.lbl_arrow.configure(text="▴")
+            self._open = True
+
+    def collapse(self):
+        if self._open:
+            self.detail.pack_forget()
+            self.lbl_arrow.configure(text="▾")
+            self._open = False
+
+
+class App:
+    def __init__(self, root, scale: float = 1.0):
+        self.root = root
+        self.scale = scale
+        self.root.title("DrumScoreAI · 一键鼓谱生成器")
+        self.root.geometry(f"{int(880 * scale)}x{int(760 * scale)}")
+        self.root.minsize(int(760 * scale), int(640 * scale))
+        self.root.configure(bg=BG)
+
+        self.queue: queue.Queue = queue.Queue()
+        self.audio_path: Path | None = None
+        self.result: dict[str, Path] | None = None
+        self.worker: threading.Thread | None = None
+        self._tick_value = 0.0
+        self._target = 0.0
+
+        self._init_style()
+        self._build_ui()
+        if os.environ.get("DSAI_OPEN_ALL"):
+            self.quality_exp.expand()
+            self.vote_exp.expand()
+        self.root.after(80, self._poll_queue)
+        self.root.after(200, self._tick)
+
+    # ------------------------------------------------------------------ style
+    def _init_style(self) -> None:
+        st = ttk.Style(self.root)
+        try:
+            st.theme_use("clam")
+        except Exception:
+            pass
+        s = self.scale
+        st.configure(".", background=BG, foreground=FG, fieldbackground=PANEL2,
+                     bordercolor="#3a3d47", lightcolor=PANEL2, darkcolor=PANEL2,
+                     focuscolor=ACCENT, font=("Microsoft YaHei UI", int(10 * s)))
+        st.configure("TFrame", background=BG)
+        st.configure("Panel.TFrame", background=PANEL)
+        st.configure("TLabel", background=BG, foreground=FG)
+        st.configure("Muted.TLabel", background=BG, foreground=MUTED)
+        st.configure("Stage.TLabel", background=BG, foreground=ACCENT,
+                     font=("Microsoft YaHei UI", int(10 * s), "bold"))
+        st.configure("TCheckbutton", background=BG, foreground=FG,
+                     indicatorbackground=PANEL2, indicatorforeground=ACCENT,
+                     indicatorcolor=PANEL2)
+        st.map("TCheckbutton", background=[("active", BG)], foreground=[("disabled", MUTED)],
+               indicatorbackground=[("selected", ACCENT), ("!selected", PANEL2)])
+        st.configure("TRadiobutton", background=BG, foreground=FG,
+                     indicatorbackground=PANEL2, indicatorforeground=ACCENT,
+                     indicatorcolor=PANEL2)
+        st.map("TRadiobutton", background=[("active", BG)],
+               indicatorbackground=[("selected", ACCENT), ("!selected", PANEL2)])
+        st.configure("TEntry", fieldbackground=PANEL2, foreground=FG,
+                     insertcolor=FG, bordercolor="#3a3d47")
+        st.configure("TButton", background=PANEL2, foreground=FG, borderwidth=0,
+                     focusthickness=0, padding=(int(12 * s), int(7 * s)))
+        st.map("TButton", background=[("active", "#333743"), ("disabled", "#23252b")],
+               foreground=[("disabled", "#5b6070")])
+        st.configure("Accent.TButton", background=ACCENT, foreground="#ffffff",
+                     font=("Microsoft YaHei UI", int(11 * s), "bold"))
+        st.map("Accent.TButton", background=[("active", ACCENT_HI), ("disabled", "#2c3a55")],
+               foreground=[("disabled", "#8ea3c8")])
+        st.configure("TProgressbar", background=ACCENT, troughcolor="#2c303a",
+                     bordercolor="#2c303a", lightcolor=ACCENT, darkcolor=ACCENT,
+                     thickness=int(14 * s))
+        st.configure("TScrollbar", background=PANEL2, troughcolor=BG,
+                     bordercolor=BG, arrowcolor=MUTED)
+        st.configure("TLabelframe", background=BG, foreground=MUTED, bordercolor="#343845")
+        st.configure("TLabelframe.Label", background=BG, foreground=MUTED)
+
+    # --------------------------------------------------------------------- UI
+    def _build_ui(self) -> None:
+        s = self.scale
+        pad = int(16 * s)
+
+        header = ttk.Frame(self.root)
+        header.pack(fill="x", padx=pad, pady=(pad, 0))
+        ttk.Label(header, text="DrumScoreAI", font=("Microsoft YaHei UI", int(20 * s), "bold"),
+                  foreground=FG, background=BG).pack(side="left")
+        ttk.Label(header, text="  丢入歌曲 → 自动鼓谱", style="Muted.TLabel").pack(side="left", pady=(int(8 * s), 0))
+
+        self.drop = tk.Label(
+            self.root,
+            text="把音频文件拖到这里\n或点击选择  (mp3 / flac / wav / m4a)",
+            font=("Microsoft YaHei UI", int(12 * s)),
+            bg=PANEL, fg="#8fa6c8", relief="flat", bd=0,
+            height=int(4 * s / 1.4), cursor="hand2",
+        )
+        self.drop.pack(fill="x", padx=pad, pady=int(12 * s))
+        self.drop.bind("<Button-1>", lambda _e: self.choose_file())
+        if _HAS_DND:
+            self.drop.drop_target_register(DND_FILES)
+            self.drop.dnd_bind("<<Drop>>", self._on_drop)
+
+        # ---- settings
+        box = ttk.Frame(self.root)
+        box.pack(fill="x", padx=pad)
+
+        row1 = ttk.Frame(box)
+        row1.pack(fill="x", pady=(0, int(8 * s)))
+        ttk.Label(row1, text="输出目录", width=9).pack(side="left")
+        self.out_var = tk.StringVar(value="")
+        self.out_entry = ttk.Entry(row1, textvariable=self.out_var)
+        self.out_entry.pack(side="left", fill="x", expand=True, padx=(0, int(8 * s)))
+        ttk.Button(row1, text="浏览…", command=self.choose_out).pack(side="left")
+        ttk.Label(row1, text="留空=音频旁边", style="Muted.TLabel").pack(side="left", padx=(int(8 * s), 0))
+
+        self.quality = tk.StringVar(value="standard")
+        self.vote_mode = tk.StringVar(value="multi")
+
+        self.quality_exp = Expander(
+            box, "分轨精度", self.quality,
+            [("standard", "标准 htdemucs（约 1.5 分钟）"),
+             ("hq", "高精度 htdemucs_ft（约 5 分钟）")], s)
+        self.quality_exp.pack(fill="x", pady=int(4 * s))
+
+        self.vote_exp = Expander(
+            box, "投票模式", self.vote_mode,
+            [("none", "无投票（最快，约 1.5 分钟）"),
+             ("multi", "多参数投票 7 组（约 1.5 分钟）"),
+             ("deep", "深度投票 3 次分轨（约 7 分钟，最干净）")], s)
+        self.vote_exp.pack(fill="x", pady=int(4 * s))
+
+        row4 = ttk.Frame(box)
+        row4.pack(fill="x", pady=(int(8 * s), int(10 * s)))
+        ttk.Label(row4, text="", width=9).pack(side="left")
+        self.keep_stems = tk.BooleanVar(value=False)
+        ttk.Checkbutton(row4, text="保留中间文件", variable=self.keep_stems).pack(side="left")
+        self.open_pdf_when_done = tk.BooleanVar(value=True)
+        ttk.Checkbutton(row4, text="完成后打开 PDF", variable=self.open_pdf_when_done).pack(
+            side="left", padx=(int(12 * s), 0))
+
+        self.btn = ttk.Button(self.root, text="开始生成鼓谱", style="Accent.TButton",
+                              command=self.start)
+        self.btn.pack(fill="x", padx=pad, pady=(int(4 * s), int(8 * s)))
+
+        prog = ttk.Frame(self.root)
+        prog.pack(fill="x", padx=pad)
+        self.bar = ttk.Progressbar(prog, mode="determinate", maximum=100)
+        self.bar.pack(fill="x")
+        line = ttk.Frame(prog)
+        line.pack(fill="x", pady=(int(4 * s), int(8 * s)))
+        self.status = ttk.Label(line, text="就绪", style="Muted.TLabel")
+        self.status.pack(side="left")
+        self.pct = ttk.Label(line, text="0%", style="Muted.TLabel")
+        self.pct.pack(side="right")
+
+        logbox = tk.Frame(self.root, bg=PANEL)
+        logbox.pack(fill="both", expand=True, padx=pad, pady=(0, int(8 * s)))
+        self.log = tk.Text(logbox, height=9, font=("Consolas", int(9 * s)), bg=PANEL, fg="#c9cdd8",
+                           insertbackground=FG, relief="flat", wrap="word", bd=0)
+        self.log.pack(fill="both", expand=True, side="left", padx=int(6 * s), pady=int(6 * s))
+        sb = ttk.Scrollbar(logbox, command=self.log.yview)
+        sb.pack(side="right", fill="y")
+        self.log.configure(yscrollcommand=sb.set)
+
+        self.actions = ttk.Frame(self.root)
+        self.actions.pack(fill="x", padx=pad, pady=(0, int(12 * s)))
+
+        self.root.bind("<Return>", lambda _e: self.start())
+        self.root.bind("<Control-Return>", lambda _e: self.start())
+        self.root.bind("<Escape>", lambda _e: self.root.destroy())
+
+    # ------------------------------------------------------------------ input
+    def _on_drop(self, event) -> None:
+        items = self.root.tk.splitlist(event.data)
+        if items:
+            self.set_file(Path(items[0]))
+
+    def choose_file(self) -> None:
+        p = filedialog.askopenfilename(title="选择音频文件", filetypes=AUDIO_TYPES)
+        if p:
+            self.set_file(Path(p))
+
+    def choose_out(self) -> None:
+        p = filedialog.askdirectory(title="选择输出目录")
+        if p:
+            self.out_var.set(p)
+
+    def set_file(self, path: Path) -> None:
+        self.audio_path = path
+        self.drop.configure(text=f"已选择\n{path.name}\n点击可重新选择", fg=OK)
+
+    def _log(self, text: str) -> None:
+        self.log.insert("end", text)
+        self.log.see("end")
+
+    # ------------------------------------------------------------------- run
+    def start(self) -> None:
+        if self.worker and self.worker.is_alive():
+            return
+        if not self.audio_path or not self.audio_path.exists():
+            messagebox.showwarning("还没选文件", "请先拖入或选择一个音频文件。")
+            return
+        self.result = None
+        self.log.delete("1.0", "end")
+        self._tick_value = 0.0
+        self._target = 0.0
+        self.bar["value"] = 0
+        self.status.configure(text="准备中…")
+        self.btn.configure(state="disabled", text="正在生成…")
+        for w in self.actions.winfo_children():
+            w.destroy()
+        self.worker = threading.Thread(target=self._run, daemon=True)
+        self.worker.start()
+
+    def _run(self) -> None:
+        from dsai.pipeline import run
+
+        old = sys.stderr
+        sys.stderr = QueueWriter(self.queue)
+
+        def progress(frac: float, msg: str) -> None:
+            self.queue.put(("progress", (frac, msg)))
+
+        try:
+            model = "htdemucs_ft" if self.quality.get() == "hq" else "htdemucs"
+            if self.out_var.get().strip():
+                out_dir = Path(self.out_var.get().strip())
+            else:
+                out_dir = self.audio_path.parent / f"{self.audio_path.stem}_鼓谱"
+            mode = self.vote_mode.get()
+            res = run(
+                self.audio_path,
+                out_dir=out_dir,
+                model_name=model,
+                device="cpu",
+                title=self.audio_path.stem,
+                ensemble=7 if mode in ("multi", "deep") else 1,
+                audio_runs=3 if mode == "deep" else 1,
+                cleanup=not self.keep_stems.get(),
+                progress=progress,
+            )
+            self.queue.put(("done", res))
+        except Exception:
+            self.queue.put(("error", traceback.format_exc()))
+        finally:
+            sys.stderr = old
+
+    def _poll_queue(self) -> None:
+        try:
+            while True:
+                kind, payload = self.queue.get_nowait()
+                if kind == "log":
+                    self._log(payload)
+                elif kind == "progress":
+                    frac, msg = payload
+                    self._target = frac * 100
+                    self.status.configure(text=msg)
+                elif kind == "done":
+                    self._finish(payload)
+                elif kind == "error":
+                    self._fail(payload)
+        except queue.Empty:
+            pass
+        self.root.after(80, self._poll_queue)
+
+    def _tick(self) -> None:
+        """Smoothly approach the last reported progress (no fake jumps)."""
+        if self._tick_value < self._target:
+            self._tick_value = min(self._target, self._tick_value + max(0.25, (self._target - self._tick_value) * 0.08))
+            self.bar["value"] = self._tick_value
+        self.pct.configure(text=f"{int(self._tick_value)}%")
+        self.root.after(120, self._tick)
+
+    def _finish(self, res: dict) -> None:
+        self.result = res
+        self._target = 100.0
+        self.bar["value"] = 100
+        self.status.configure(text="完成")
+        self.btn.configure(state="normal", text="开始生成鼓谱")
+        pdf = res.get("pdf")
+        self._log("\n完成。\n")
+        for k, v in res.items():
+            if v:
+                self._log(f"{k:5s}: {v}\n")
+        if pdf:
+            ttk.Button(self.actions, text="打开 PDF", command=lambda: self._open(pdf)).pack(side="left")
+        anchor = pdf or res.get("mscx")
+        ttk.Button(self.actions, text="打开输出文件夹",
+                   command=lambda: self._open_folder(anchor)).pack(side="left", padx=8)
+        if self.open_pdf_when_done.get() and pdf:
+            self._open(pdf)
+
+    def _fail(self, tb: str) -> None:
+        self.status.configure(text="出错了")
+        self.btn.configure(state="normal", text="开始生成鼓谱")
+        self._log("\n出错了：\n" + tb)
+        messagebox.showerror("生成失败", tb.splitlines()[-1] if tb else "未知错误")
+
+    @staticmethod
+    def _open(path) -> None:
+        if path and Path(path).exists():
+            os.startfile(str(path))  # noqa: S606
+
+    @staticmethod
+    def _open_folder(path) -> None:
+        if path:
+            subprocess.Popen(["explorer", "/select,", str(path)])
+
+
+def main() -> None:
+    scale = enable_dpi_awareness()
+    root = TkinterDnD.Tk() if _HAS_DND else tk.Tk()
+    try:
+        root.tk.call("tk", "scaling", scale * 1.3333)
+    except Exception:
+        pass
+    app = App(root, scale)
+    apply_dark_titlebar(root)
+    # the frame is sometimes re-created once the window is mapped: re-apply
+    root.after(350, lambda: apply_dark_titlebar(root))
+    if len(sys.argv) > 1:
+        p = Path(sys.argv[1])
+        if p.exists():
+            app.set_file(p)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
