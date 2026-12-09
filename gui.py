@@ -206,6 +206,7 @@ class App:
 
         self.queue: queue.Queue = queue.Queue()
         self.files: list[Path] = []
+        self.running = False
         self.audio_path: Path | None = None
         self.result: dict[str, Path] | None = None
         self.worker: threading.Thread | None = None
@@ -421,7 +422,7 @@ class App:
                 self.files.append(p)
                 added += 1
         if added:
-            self._refresh_tree()
+            self._after_add()
             self.audio_path = self.files[0]
             self.drop.configure(text=f"已加入 {len(self.files)} 个文件\n点击可继续添加", fg=OK)
 
@@ -430,7 +431,7 @@ class App:
         if p:
             self.files.append(Path(p))
             self.audio_path = self.files[0]
-            self._refresh_tree()
+            self._after_add()
 
     def choose_folder(self) -> None:
         d = filedialog.askdirectory(title="选择文件夹（里面的音频会全部加入列表）")
@@ -438,6 +439,12 @@ class App:
             self.add_folder(Path(d))
             if self.files:
                 self.audio_path = self.files[0]
+            self._after_add()
+
+    def _after_add(self) -> None:
+        if self.running:
+            self._append_rows()
+        else:
             self._refresh_tree()
 
     def add_folder(self, folder: Path) -> int:
@@ -451,6 +458,9 @@ class App:
         return n
 
     def clear_list(self) -> None:
+        if self.running:
+            messagebox.showinfo("正在处理", "批量处理进行中，等全部结束再清空列表。")
+            return
         self.files.clear()
         self.audio_path = None
         self._refresh_tree()
@@ -472,11 +482,29 @@ class App:
 
     # ------------------------------------------------------------------- run
     def _refresh_tree(self) -> None:
+        """Rebuild the whole list (only safe while idle)."""
         self.tree.delete(*self.tree.get_children())
         for i, p in enumerate(self.files):
             self.tree.insert("", "end", iid=str(i), values=(p.name, "等待"))
+        self._update_count()
+
+    def _append_rows(self) -> None:
+        """Add rows for files appended while a batch is running."""
+        existing = set(self.tree.get_children())
+        for i, p in enumerate(self.files):
+            if str(i) not in existing:
+                self.tree.insert("", "end", iid=str(i), values=(p.name, "等待"))
+        self.tree.yview_moveto(1.0)
+        self._update_count()
+
+    def _update_count(self) -> None:
         n = len(self.files)
-        self.count_label.configure(text=f"共 {n} 个文件" if n else "未选择文件")
+        if not n:
+            self.count_label.configure(text="未选择文件")
+        elif self.running:
+            self.count_label.configure(text=f"共 {n} 个文件（运行中，可继续添加）")
+        else:
+            self.count_label.configure(text=f"共 {n} 个文件")
 
     def _set_status(self, index: int, text: str, tag: str = "") -> None:
         iid = str(index)
@@ -496,6 +524,8 @@ class App:
         self.bar["value"] = 0
         self.status.configure(text="准备中…")
         self.btn.configure(state="disabled", text="正在处理…")
+        self.running = True
+        self._update_count()
         for i in range(len(self.files)):
             self._set_status(i, "等待")
         for w in self.actions.winfo_children():
@@ -508,7 +538,6 @@ class App:
 
         old = sys.stderr
         sys.stderr = QueueWriter(self.queue)
-        n = len(self.files)
         outputs: list[Path] = []
         failures: list[tuple[str, str]] = []
         try:
@@ -522,12 +551,17 @@ class App:
                 num, den = (int(x) for x in meter.split("/"))
                 time_sig = (num, den)
 
-            for i, src in enumerate(self.files):
+            # the list can grow while we run: re-read len(self.files) every step
+            i = 0
+            while i < len(self.files):
+                src = self.files[i]
+                n = len(self.files)
                 self.queue.put(("item", (i, "处理中…", "run")))
                 self.queue.put(("progress", ((i + 0.01) / n, f"[{i + 1}/{n}] {src.name}")))
 
                 def progress(frac: float, msg: str, _i=i) -> None:
-                    self.queue.put(("progress", ((_i + frac) / n, f"[{_i + 1}/{n}] {msg}")))
+                    total = max(1, len(self.files))
+                    self.queue.put(("progress", ((_i + frac) / total, f"[{_i + 1}/{total}] {msg}")))
 
                 out_dir = (base_out / f"{src.stem}_鼓谱") if base_out else (src.parent / f"{src.stem}_鼓谱")
                 try:
@@ -550,8 +584,11 @@ class App:
                     failures.append((src.name, str(exc)))
                     self.queue.put(("item", (i, "失败", "fail")))
                     self.queue.put(("log", f"\n[失败] {src.name}: {exc}\n"))
-                self.queue.put(("progress", ((i + 1) / n, f"[{i + 1}/{n}] 完成")))
-            self.queue.put(("done", {"outputs": outputs, "failures": failures, "count": n}))
+                i += 1
+                n = len(self.files)
+                self.queue.put(("progress", (i / max(1, n), f"[{i}/{n}] 完成")))
+            self.queue.put(("done", {"outputs": outputs, "failures": failures,
+                                     "count": len(self.files)}))
         except Exception:
             self.queue.put(("error", traceback.format_exc()))
         finally:
@@ -588,6 +625,8 @@ class App:
 
     def _finish(self, res: dict) -> None:
         self.result = res
+        self.running = False
+        self._update_count()
         self._target = 100.0
         self.bar["value"] = 100
         outputs = res.get("outputs") or []
@@ -608,6 +647,8 @@ class App:
                 self._open(outputs[0])
 
     def _fail(self, tb: str) -> None:
+        self.running = False
+        self._update_count()
         self.status.configure(text="出错了")
         self.btn.configure(state="normal", text="开始生成鼓谱")
         self._log("\n出错了：\n" + tb)
