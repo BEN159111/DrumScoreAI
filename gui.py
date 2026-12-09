@@ -109,11 +109,12 @@ class Expander(tk.Frame):
     """A click-to-open settings row (like the Windows 11 settings tiles)."""
 
     def __init__(self, master, title: str, var, choices, scale: float = 1.0,
-                 width_title: int = 9):
+                 width_title: int = 9, show_hint: bool = False):
         super().__init__(master, bg=BG)
         self.var = var
         self.choices = choices
         self.scale = scale
+        self.show_hint = show_hint
         self._open = False
         font = ("Microsoft YaHei UI", int(10 * scale))
 
@@ -128,10 +129,27 @@ class Expander(tk.Frame):
         self.lbl_arrow.pack(side="right", padx=(0, int(8 * scale)))
 
         self.detail = tk.Frame(self, bg=BG)
-        for value, label in choices:
-            ttk.Radiobutton(self.detail, text=label, value=value, variable=var,
+        small = ("Microsoft YaHei UI", max(8, int(8.5 * scale)))
+        for choice in choices:
+            value, label = choice[0], choice[1]
+            hint = choice[2] if len(choice) > 2 else ""
+            row = tk.Frame(self.detail, bg=BG)
+            row.pack(fill="x")
+            ttk.Radiobutton(row, text=label, value=value, variable=var,
                             command=self._picked).pack(anchor="w",
                                                        padx=(int(110 * scale), int(2 * scale)))
+            if hint:
+                tk.Label(row, text=hint, anchor="w", bg=BG, fg=MUTED,
+                         font=small, justify="left").pack(
+                             anchor="w", padx=(int(136 * scale), int(6 * scale)),
+                             pady=(0, int(3 * scale)))
+
+        # one-line description of the *current* choice, always visible
+        self.hint = tk.Label(self, text="", anchor="w", bg=BG, fg=MUTED,
+                             font=small, justify="left")
+        if show_hint:
+            self.hint.pack(fill="x", padx=(int(110 * scale), int(6 * scale)),
+                           pady=(0, int(4 * scale)))
 
         for w in (self.header, self.lbl_title, self.lbl_value, self.lbl_arrow):
             w.bind("<Button-1>", self.toggle)
@@ -149,8 +167,11 @@ class Expander(tk.Frame):
             w.configure(bg=BG)
 
     def _refresh(self):
-        label = dict(self.choices).get(self.var.get(), "")
+        chosen = next((c for c in self.choices if c[0] == self.var.get()), None)
+        label = chosen[1] if chosen else ""
+        hint = chosen[2] if chosen and len(chosen) > 2 else ""
         self.lbl_value.configure(text=f"    {label}")
+        self.hint.configure(text=hint)
 
     def _picked(self):
         self._refresh()
@@ -161,6 +182,8 @@ class Expander(tk.Frame):
 
     def expand(self):
         if not self._open:
+            if getattr(self, "on_open", None):
+                self.on_open()
             self.detail.pack(fill="x", pady=(0, int(4 * self.scale)))
             self.lbl_arrow.configure(text="▴")
             self._open = True
@@ -286,7 +309,7 @@ class App:
         listbox = ttk.Frame(self.root)
         listbox.pack(fill="x", padx=pad, pady=(0, int(6 * s)))
         self.tree = ttk.Treeview(listbox, columns=("file", "status"), show="headings",
-                                 height=5, selectmode="browse")
+                                 height=4, selectmode="browse")
         self.tree.heading("file", text="文件")
         self.tree.heading("status", text="状态")
         self.tree.column("file", width=int(560 * s), anchor="w")
@@ -318,25 +341,33 @@ class App:
 
         self.meter_exp = Expander(
             box, "拍号", self.meter,
-            [("auto", "自动（默认，以 4/4 为主）"),
-             ("4/4", "4/4"),
-             ("3/4", "3/4 华尔兹"),
-             ("6/8", "6/8（每小节 6 个八分，两组三连）"),
-             ("2/4", "2/4")], s)
+            [("auto", "自动（默认）", "以 4/4 为主；只有三拍周期明显更强时才切 3/4"),
+             ("4/4", "4/4", "最常见的流行 / 摇滚拍号，每小节四拍"),
+             ("3/4", "3/4", "圆舞曲、三拍子歌曲"),
+             ("6/8", "6/8", "每小节六个八分，按 3+3 分组连桁"),
+             ("2/4", "2/4", "进行曲、快速二拍子")], s)
         self.meter_exp.pack(fill="x", pady=int(4 * s))
 
         self.quality_exp = Expander(
             box, "分轨精度", self.quality,
-            [("standard", "标准 htdemucs（约 1.5 分钟）"),
-             ("hq", "高精度 htdemucs_ft（约 5 分钟）")], s)
+            [("standard", "标准（htdemucs）", "一首 4 分钟的歌约 1.5 分钟"),
+             ("hq", "高精度（htdemucs_ft）", "4 个模型取平均，人声/吉他残留更少，但慢约 3 倍（≈5 分钟）")], s)
         self.quality_exp.pack(fill="x", pady=int(4 * s))
 
         self.vote_exp = Expander(
-            box, "投票模式", self.vote_mode,
-            [("none", "无投票（最快，约 1.5 分钟）"),
-             ("multi", "多参数投票 7 组（约 1.5 分钟）"),
-             ("deep", "深度投票 3 次分轨（约 7 分钟，最干净）")], s)
+            box, "识别方式", self.vote_mode,
+            [("none", "单次识别", "只跑一遍，最快；偶尔有零星毛刺（误触/漏音）"),
+             ("multi", "多参数取共识（7 组）",
+              "同一份分轨换 7 组阈值/平滑/对齐参数各识别一次，只保留超过半数一致的音符；约 +3 秒"),
+             ("deep", "多次分轨取共识（3 次）",
+              "重新分轨 3 次（Demucs shifts 0/1/2），每次 3 组参数，共 9 份谱取共识；最干净，约 7 分钟")], s,
+            show_hint=True)
         self.vote_exp.pack(fill="x", pady=int(4 * s))
+        # accordion: only one section open at a time keeps the window compact
+        for e in (self.meter_exp, self.quality_exp, self.vote_exp):
+            e.on_open = lambda target=e: [x.collapse() for x in
+                                          (self.meter_exp, self.quality_exp, self.vote_exp)
+                                          if x is not target]
 
         row4 = ttk.Frame(box)
         row4.pack(fill="x", pady=(int(8 * s), int(10 * s)))
@@ -364,7 +395,7 @@ class App:
 
         logbox = tk.Frame(self.root, bg=PANEL)
         logbox.pack(fill="both", expand=True, padx=pad, pady=(0, int(8 * s)))
-        self.log = tk.Text(logbox, height=9, font=("Consolas", int(9 * s)), bg=PANEL, fg="#c9cdd8",
+        self.log = tk.Text(logbox, height=4, font=("Consolas", int(9 * s)), bg=PANEL, fg="#c9cdd8",
                            insertbackground=FG, relief="flat", wrap="word", bd=0)
         self.log.pack(fill="both", expand=True, side="left", padx=int(6 * s), pady=int(6 * s))
         sb = ttk.Scrollbar(logbox, command=self.log.yview)
