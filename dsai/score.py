@@ -72,12 +72,25 @@ def _dur_elem(d: int) -> str:
 
 class ChartWriter:
     def __init__(self, title: str, composer: str = "", tempo: float = 120.0,
-                 artist: str = "", subtitle: str = ""):
+                 artist: str = "", subtitle: str = "", time_sig: tuple[int, int] = (4, 4)):
         self.title = title
         self.composer = composer
         self.artist = artist
         self.subtitle = subtitle
         self.tempo = tempo
+        self.numerator, self.denominator = time_sig
+        # a bar holds numerator * (16 / denominator) sixteenth notes
+        self.bar16 = int(self.numerator * 16 / self.denominator)
+        # beaming group: 6/8 and 9/8 group in dotted quarters (3 eighths)
+        if self.denominator == 8 and self.numerator % 3 == 0:
+            self.group16 = 6
+        else:
+            self.group16 = int(16 / self.denominator)
+        # MuseScore stores tempo as quarter notes per second
+        self.tempo_qps = self.tempo * (self.denominator / 4.0) / 60.0
+        self.beat_symbol = {4: "metNoteQuarterUp", 8: "metNote8thUp",
+                            2: "metNoteHalfUp", 16: "metNote16thUp"}.get(
+                                self.denominator, "metNoteQuarterUp")
         self.bars: list[Bar] = []
 
     # ------------------------------------------------------------------ notes
@@ -128,12 +141,12 @@ class ChartWriter:
                 for d in self._split_duration(p - pos):
                     stream.append((pos, d, None))
                     pos += d
-            nxt = positions[i + 1] if i + 1 < len(positions) else 16
+            nxt = positions[i + 1] if i + 1 < len(positions) else self.bar16
             dur = max(1, min(nxt - p, 4))
             stream.append((p, dur, sorted(ev[p])))
             pos = p + dur
-        if pos < 16:
-            for d in self._split_duration(16 - pos):
+        if pos < self.bar16:
+            for d in self._split_duration(self.bar16 - pos):
                 stream.append((pos, d, None))
                 pos += d
 
@@ -145,12 +158,12 @@ class ChartWriter:
             if pitches is None or dur > 2:
                 i += 1
                 continue
-            beat = start // 4
+            beat = start // self.group16
             j = i
             group = []
             while j < len(stream):
                 s2, d2, p2 = stream[j]
-                if p2 is None or d2 > 2 or s2 // 4 != beat:
+                if p2 is None or d2 > 2 or s2 // self.group16 != beat:
                     break
                 group.append(j)
                 j += 1
@@ -202,17 +215,17 @@ class ChartWriter:
         for i, bar in enumerate(self.bars):
             head = ""
             if i == 0:
-                head = """          <Clef>
+                head = f"""          <Clef>
             <concertClefType>PERC</concertClefType>
             <transposingClefType>PERC</transposingClefType>
             <isHeader>1</isHeader>
             </Clef>
-          <TimeSig><sigN>4</sigN><sigD>4</sigD></TimeSig>
+          <TimeSig><sigN>{self.numerator}</sigN><sigD>{self.denominator}</sigD></TimeSig>
           <Tempo>
-            <tempo>{tempo}</tempo>
+            <tempo>{self.tempo_qps}</tempo>
             <followText>1</followText>
-            <text><sym>metNoteQuarterUp</sym> = {tempo_x4}</text>
-            </Tempo>""".format(tempo=self.tempo / 60.0, tempo_x4=int(round(self.tempo)))
+            <text><sym>{self.beat_symbol}</sym> = {int(round(self.tempo))}</text>
+            </Tempo>"""
             label = ""
             if bar.label:
                 label = f"""          <RehearsalMark>
@@ -263,7 +276,7 @@ class ChartWriter:
         <StaffType group="percussion">
           <name>perc5</name>
           <lines>5</lines>
-          <lineDistance>1.75</lineDistance>
+          <lineDistance>1</lineDistance>
           </StaffType>
         </Staff>
       <trackName>Drumset</trackName>

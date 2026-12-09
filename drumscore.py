@@ -19,6 +19,8 @@ def main() -> int:
     ap.add_argument("--deep", action="store_true",
                     help="深度投票：3 次独立分轨+识别（约 6 分钟，最干净）")
     ap.add_argument("--no-ensemble", action="store_true", help="关闭多参数投票（最快）")
+    ap.add_argument("--meter", default="4/4", choices=["4/4", "3/4", "2/4", "6/8", "9/8"],
+                    help="拍号（默认 4/4）")
     ap.add_argument("--title", default=None, help="乐谱标题")
     ap.add_argument("--composer", default="", help="作者/乐队")
     ap.add_argument("--keep-work", action="store_true", help="保留中间文件")
@@ -29,6 +31,7 @@ def main() -> int:
         print(f"找不到文件：{src}", file=sys.stderr)
         return 2
     out = Path(args.out) if args.out else src.parent / f"{src.stem}_鼓谱"
+    num, den = (int(x) for x in args.meter.split("/"))
     res = run(
         src,
         out_dir=out,
@@ -38,6 +41,7 @@ def main() -> int:
         cleanup=not args.keep_work,
         ensemble=1 if args.no_ensemble else 7,
         audio_runs=3 if args.deep else 1,
+        time_sig=(num, den),
     )
     print("完成：")
     for k, v in res.items():

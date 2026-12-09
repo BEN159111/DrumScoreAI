@@ -46,13 +46,13 @@ def _snap(grid: Grid, o: Onset) -> tuple[int, int, float] | None:
     k = (o.time - grid.t0) / grid.beat_period
     if k < -0.5:
         return None
-    bar = int(np.floor(k / 4.0))
-    within = k - bar * 4.0
-    pos = int(round(within * 4))
-    dev = abs(within * 4 - pos)
-    if pos >= 16:
+    bar = int(np.floor(k / grid.beats_per_bar))
+    within = k - bar * grid.beats_per_bar
+    pos = int(round(within * grid.per_beat16))
+    dev = abs(within * grid.per_beat16 - pos)
+    if pos >= grid.bar16:
         bar += 1
-        pos -= 16
+        pos -= grid.bar16
     return bar, pos, dev
 
 
@@ -125,8 +125,9 @@ def _dedupe_layers(b: BarData) -> None:
     b.hits = [h for h in b.hits if not (h.pitch == config.CLOSED_HAT and h.pos in crash_pos)]
 
 
-def normalise_groove(bars: dict[int, BarData]) -> None:
+def normalise_groove(bars: dict[int, BarData], grid: Grid) -> None:
     """Complete obviously-continuing hi-hat patterns (this is what makes a chart readable)."""
+    B = grid.bar16
     for b in bars.values():
         hats = sorted(h.pos for h in b.hits if h.pitch in (config.CLOSED_HAT, config.OPEN_HAT))
         if len(hats) < 2:
@@ -135,23 +136,23 @@ def normalise_groove(bars: dict[int, BarData]) -> None:
         on16 = hats
         if len(on8) >= 2 and len(on8) >= len(hats) - 1:
             # straight 8ths: fill the gaps
-            existing = {(h.pos, h.pitch) for h in b.hits}
-            for p in range(0, GRID, 2):
+            for p in range(0, B, 2):
                 if p not in hats:
                     b.hits.append(Hit(pos=p, pitch=config.CLOSED_HAT, strength=0.5, cls="hihat"))
-        elif len(on16) >= 9:
-            existing = {(h.pos, h.pitch) for h in b.hits}
-            for p in range(GRID):
+        elif len(on16) >= max(6, B * 3 // 4):
+            for p in range(B):
                 if p not in hats:
                     b.hits.append(Hit(pos=p, pitch=config.CLOSED_HAT, strength=0.5, cls="hihat"))
         _dedupe_layers(b)
 
 
-def detect_fills(bars: dict[int, BarData]) -> None:
+def detect_fills(bars: dict[int, BarData], grid: Grid) -> None:
+    B = grid.bar16
+    last = B - grid.per_beat16
     for b in bars.values():
         toms = sum(1 for h in b.hits if h.pitch in (config.TOM_HIGH, config.TOM_MID, config.TOM_LOW, config.TOM_FLOOR))
-        last_beat = sum(1 for h in b.hits if h.pos >= 12)
-        if toms >= 3 or last_beat >= 6:
+        last_beat = sum(1 for h in b.hits if h.pos >= last)
+        if toms >= 3 or last_beat >= grid.per_beat16 + 2:
             b.fill = True
 
 
@@ -349,12 +350,12 @@ def fill_missing_hats(bars: dict[int, BarData], drums_wav: str, grid: Grid) -> N
             peaks.append((times[i], band[i]))
     if not peaks:
         return
-    bar_len = 4 * grid.beat_period
+    bar_len = grid.bar_seconds
     by_bar: dict[int, dict[int, float]] = defaultdict(dict)
     for t, v in peaks:
         bar = int(np.floor((t - grid.t0) / bar_len))
-        pos = int(round((t - grid.t0 - bar * bar_len) / grid.beat_period * 4))
-        if 0 <= pos < 16:
+        pos = int(round((t - grid.t0 - bar * bar_len) / grid.beat_period * grid.per_beat16))
+        if 0 <= pos < grid.bar16:
             by_bar[bar][pos] = max(by_bar[bar].get(pos, 0.0), float(v))
 
     for bar, b in bars.items():
@@ -384,13 +385,13 @@ def calibrate_offset(onsets: list[Onset], grid: Grid) -> float:
     w = np.array([o.strength for o in onsets])
     best_shift, best_score = 0.0, -1.0
     for shift in np.arange(-0.09, 0.091, 0.002):
-        k = (t + shift - grid.t0) / grid.beat_period * 4
+        k = (t + shift - grid.t0) / grid.beat_period * grid.per_beat16
         dev = np.abs(k - np.round(k))
         score = float((w[dev < 0.15]).sum())
         if score > best_score:
             best_shift, best_score = float(shift), score
-    frac = (w[(np.abs((t + best_shift - grid.t0) / grid.beat_period * 4
-                     - np.round((t + best_shift - grid.t0) / grid.beat_period * 4))) < 0.15]).sum() / w.sum()
+    kb = (t + best_shift - grid.t0) / grid.beat_period * grid.per_beat16
+    frac = (w[np.abs(kb - np.round(kb)) < 0.15]).sum() / w.sum()
     print(f"[groove] timing offset {best_shift * 1000:+.0f} ms, {frac * 100:.0f}% of onsets on the 16th grid")
     return best_shift
 
@@ -409,8 +410,8 @@ def finish(bars: dict[int, BarData], grid: Grid, drums_wav: str | None = None) -
     if drums_wav:
         fill_missing_hats(bars, drums_wav, grid)
         merge_hits(bars)
-    detect_fills(bars)
-    normalise_groove(bars)
+    detect_fills(bars, grid)
+    normalise_groove(bars, grid)
     merge_hits(bars)
     clean_noise(bars)
     assign = cluster_bars(bars)

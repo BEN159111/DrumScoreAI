@@ -18,7 +18,7 @@ def _bar_features(mix_path: str, grid: Grid, sr: int = 22050) -> np.ndarray:
     feats = np.vstack([mfcc, chroma, np.log1p(rms * 10)])
     times = librosa.frames_to_time(np.arange(feats.shape[1]), sr=sr, hop_length=hop)
 
-    bar = 4 * grid.beat_period
+    bar = grid.bar_seconds
     rows = []
     for i in range(grid.n_bars):
         t0 = grid.t0 + i * bar

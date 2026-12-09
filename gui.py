@@ -280,6 +280,15 @@ class App:
 
         self.quality = tk.StringVar(value="standard")
         self.vote_mode = tk.StringVar(value="multi")
+        self.meter = tk.StringVar(value="4/4")
+
+        self.meter_exp = Expander(
+            box, "拍号", self.meter,
+            [("4/4", "4/4（默认）"),
+             ("3/4", "3/4 华尔兹"),
+             ("6/8", "6/8（每小节 6 个八分，两组三连）"),
+             ("2/4", "2/4")], s)
+        self.meter_exp.pack(fill="x", pady=int(4 * s))
 
         self.quality_exp = Expander(
             box, "分轨精度", self.quality,
@@ -393,6 +402,7 @@ class App:
             else:
                 out_dir = self.audio_path.parent / f"{self.audio_path.stem}_鼓谱"
             mode = self.vote_mode.get()
+            num, den = (int(x) for x in self.meter.get().split("/"))
             res = run(
                 self.audio_path,
                 out_dir=out_dir,
@@ -403,6 +413,7 @@ class App:
                 audio_runs=3 if mode == "deep" else 1,
                 cleanup=not self.keep_stems.get(),
                 progress=progress,
+                time_sig=(num, den),
             )
             self.queue.put(("done", res))
         except Exception:

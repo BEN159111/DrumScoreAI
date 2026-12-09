@@ -18,7 +18,7 @@ from .separate import separate
 from .transcribe import pick_peaks, transcribe
 
 # two bars per system keeps every measure narrower than half the page
-BARS_PER_SYSTEM = 2
+BARS_PER_SYSTEM = 4
 ENSEMBLE_RUNS = 7
 
 
@@ -35,6 +35,7 @@ def analyse(
     ensemble: int = ENSEMBLE_RUNS,
     audio_runs: int = 1,
     progress=None,
+    time_sig: tuple[int, int] = (4, 4),
 ):
     work.mkdir(parents=True, exist_ok=True)
 
@@ -73,13 +74,13 @@ def analyse(
     _log("[3/4] beat grid + groove inference ...")
     emit(0.66, "节拍 / 小节网格…")
     onsets = pick_peaks(acts[0])
-    grid = estimate(str(drums))
+    grid = estimate(str(drums), time_sig=time_sig)
     grid = find_downbeat_phase(grid, onsets)
 
     # Charts normally show two bars of rest before the drums come in; if the
     # first hit is later than that, move the bar lines so the entry lands on bar 3.
     if onsets:
-        bar = 4 * grid.beat_period
+        bar = grid.bar_seconds
         first_bar = int(np.floor((onsets[0].time - grid.t0) / bar))
         if first_bar >= 3:
             shift = (first_bar - 2) * bar
@@ -122,7 +123,8 @@ def analyse(
 def to_chart(bars: dict[int, BarData], grid, title: str, composer: str = "",
              sections: dict[int, str] | None = None) -> ChartWriter:
     w = ChartWriter(title, composer=composer, tempo=round(grid.tempo, 1),
-                    subtitle="drums")
+                    subtitle="drums",
+                    time_sig=(grid.beats_per_bar, grid.beat_type))
     last_bars = max(bars) + 1 if bars else 1
     last_sections = (max(sections) + 1) if sections else 0
     # stop at the last bar that actually has notes; trailing empty bars are clutter
@@ -160,6 +162,7 @@ def run(
     audio_runs: int = 1,
     cleanup: bool = False,
     progress=None,
+    time_sig: tuple[int, int] = (4, 4),
 ) -> dict[str, Path]:
     src = Path(src)
     out_dir = Path(out_dir or (config.OUT / src.stem))
@@ -168,7 +171,8 @@ def run(
 
     bars, grid, sections = analyse(src, work, model_name=model_name, device=device,
                                    force=force, ensemble=ensemble,
-                                   audio_runs=audio_runs, progress=progress)
+                                   audio_runs=audio_runs, progress=progress,
+                                   time_sig=time_sig)
     if progress:
         progress(0.92, "排版 / 导出 PDF…")
     chart = to_chart(bars, grid, title or src.stem, composer, sections)
@@ -203,7 +207,7 @@ def write_midi(bars: dict[int, BarData], grid, path: Path) -> Path:
     events = []
     for i, b in bars.items():
         for h in b.hits:
-            tick = int(round(((i * 4 + h.pos / 4.0) * 480)))
+            tick = int(round((i * grid.bar16 + h.pos) * 120))
             events.append((tick, h.pitch))
     events.sort()
     now = 0
