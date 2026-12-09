@@ -177,11 +177,12 @@ class App:
         self.root = root
         self.scale = scale
         self.root.title("DrumScoreAI · 一键鼓谱生成器")
-        self.root.geometry(f"{int(880 * scale)}x{int(760 * scale)}")
-        self.root.minsize(int(760 * scale), int(640 * scale))
+        self.root.geometry(f"{int(900 * scale)}x{int(860 * scale)}")
+        self.root.minsize(int(780 * scale), int(700 * scale))
         self.root.configure(bg=BG)
 
         self.queue: queue.Queue = queue.Queue()
+        self.files: list[Path] = []
         self.audio_path: Path | None = None
         self.result: dict[str, Path] | None = None
         self.worker: threading.Thread | None = None
@@ -240,6 +241,13 @@ class App:
                      bordercolor=BG, arrowcolor=MUTED)
         st.configure("TLabelframe", background=BG, foreground=MUTED, bordercolor="#343845")
         st.configure("TLabelframe.Label", background=BG, foreground=MUTED)
+        st.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG,
+                     borderwidth=0, rowheight=int(22 * s))
+        st.map("Treeview", background=[("selected", "#2f3a4f")],
+               foreground=[("selected", FG)])
+        st.configure("Treeview.Heading", background=PANEL2, foreground=MUTED,
+                     relief="flat", borderwidth=0)
+        st.map("Treeview.Heading", background=[("active", "#333743")])
 
     # --------------------------------------------------------------------- UI
     def _build_ui(self) -> None:
@@ -254,16 +262,42 @@ class App:
 
         self.drop = tk.Label(
             self.root,
-            text="把音频文件拖到这里\n或点击选择  (mp3 / flac / wav / m4a)",
-            font=("Microsoft YaHei UI", int(12 * s)),
+            text="把音频文件/文件夹拖到这里，或点击选择\n支持 mp3 / flac / wav / m4a，可一次处理一整个目录",
+            font=("Microsoft YaHei UI", int(11 * s)),
             bg=PANEL, fg="#8fa6c8", relief="flat", bd=0,
-            height=int(4 * s / 1.4), cursor="hand2",
+            height=int(3 * s / 1.4), cursor="hand2",
         )
-        self.drop.pack(fill="x", padx=pad, pady=int(12 * s))
+        self.drop.pack(fill="x", padx=pad, pady=(int(10 * s), int(6 * s)))
         self.drop.bind("<Button-1>", lambda _e: self.choose_file())
         if _HAS_DND:
             self.drop.drop_target_register(DND_FILES)
             self.drop.dnd_bind("<<Drop>>", self._on_drop)
+
+        pick = ttk.Frame(self.root)
+        pick.pack(fill="x", padx=pad, pady=(0, int(6 * s)))
+        ttk.Button(pick, text="选择文件…", command=self.choose_file).pack(side="left")
+        ttk.Button(pick, text="选择文件夹…", command=self.choose_folder).pack(
+            side="left", padx=(int(8 * s), 0))
+        ttk.Button(pick, text="清空列表", command=self.clear_list).pack(
+            side="left", padx=(int(8 * s), 0))
+        self.count_label = ttk.Label(pick, text="未选择文件", style="Muted.TLabel")
+        self.count_label.pack(side="left", padx=(int(12 * s), 0))
+
+        listbox = ttk.Frame(self.root)
+        listbox.pack(fill="x", padx=pad, pady=(0, int(6 * s)))
+        self.tree = ttk.Treeview(listbox, columns=("file", "status"), show="headings",
+                                 height=5, selectmode="browse")
+        self.tree.heading("file", text="文件")
+        self.tree.heading("status", text="状态")
+        self.tree.column("file", width=int(560 * s), anchor="w")
+        self.tree.column("status", width=int(150 * s), anchor="w")
+        self.tree.pack(side="left", fill="x", expand=True)
+        tsb = ttk.Scrollbar(listbox, command=self.tree.yview)
+        tsb.pack(side="right", fill="y")
+        self.tree.configure(yscrollcommand=tsb.set)
+        self.tree.tag_configure("done", foreground="#4ad08a")
+        self.tree.tag_configure("run", foreground="#e6c65c")
+        self.tree.tag_configure("fail", foreground="#ff6b6b")
 
         # ---- settings
         box = ttk.Frame(self.root)
@@ -280,11 +314,12 @@ class App:
 
         self.quality = tk.StringVar(value="standard")
         self.vote_mode = tk.StringVar(value="multi")
-        self.meter = tk.StringVar(value="4/4")
+        self.meter = tk.StringVar(value="auto")
 
         self.meter_exp = Expander(
             box, "拍号", self.meter,
-            [("4/4", "4/4（默认）"),
+            [("auto", "自动（默认，以 4/4 为主）"),
+             ("4/4", "4/4"),
              ("3/4", "3/4 华尔兹"),
              ("6/8", "6/8（每小节 6 个八分，两组三连）"),
              ("2/4", "2/4")], s)
@@ -346,13 +381,48 @@ class App:
     # ------------------------------------------------------------------ input
     def _on_drop(self, event) -> None:
         items = self.root.tk.splitlist(event.data)
-        if items:
-            self.set_file(Path(items[0]))
+        added = 0
+        for it in items:
+            p = Path(it)
+            if p.is_dir():
+                added += self.add_folder(p)
+            elif p.exists():
+                self.files.append(p)
+                added += 1
+        if added:
+            self._refresh_tree()
+            self.audio_path = self.files[0]
+            self.drop.configure(text=f"已加入 {len(self.files)} 个文件\n点击可继续添加", fg=OK)
 
     def choose_file(self) -> None:
         p = filedialog.askopenfilename(title="选择音频文件", filetypes=AUDIO_TYPES)
         if p:
-            self.set_file(Path(p))
+            self.files.append(Path(p))
+            self.audio_path = self.files[0]
+            self._refresh_tree()
+
+    def choose_folder(self) -> None:
+        d = filedialog.askdirectory(title="选择文件夹（里面的音频会全部加入列表）")
+        if d:
+            self.add_folder(Path(d))
+            if self.files:
+                self.audio_path = self.files[0]
+            self._refresh_tree()
+
+    def add_folder(self, folder: Path) -> int:
+        exts = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".wma", ".aiff", ".ape"}
+        n = 0
+        for p in sorted(folder.iterdir()):
+            if p.is_file() and p.suffix.lower() in exts:
+                if p not in self.files:
+                    self.files.append(p)
+                    n += 1
+        return n
+
+    def clear_list(self) -> None:
+        self.files.clear()
+        self.audio_path = None
+        self._refresh_tree()
 
     def choose_out(self) -> None:
         p = filedialog.askdirectory(title="选择输出目录")
@@ -360,19 +430,33 @@ class App:
             self.out_var.set(p)
 
     def set_file(self, path: Path) -> None:
+        self.files = [path]
         self.audio_path = path
-        self.drop.configure(text=f"已选择\n{path.name}\n点击可重新选择", fg=OK)
+        self._refresh_tree()
+        self.drop.configure(text=f"已选择\n{path.name}", fg=OK)
 
     def _log(self, text: str) -> None:
         self.log.insert("end", text)
         self.log.see("end")
 
     # ------------------------------------------------------------------- run
+    def _refresh_tree(self) -> None:
+        self.tree.delete(*self.tree.get_children())
+        for i, p in enumerate(self.files):
+            self.tree.insert("", "end", iid=str(i), values=(p.name, "等待"))
+        n = len(self.files)
+        self.count_label.configure(text=f"共 {n} 个文件" if n else "未选择文件")
+
+    def _set_status(self, index: int, text: str, tag: str = "") -> None:
+        iid = str(index)
+        if self.tree.exists(iid):
+            self.tree.item(iid, values=(self.files[index].name, text), tags=(tag,) if tag else ())
+
     def start(self) -> None:
         if self.worker and self.worker.is_alive():
             return
-        if not self.audio_path or not self.audio_path.exists():
-            messagebox.showwarning("还没选文件", "请先拖入或选择一个音频文件。")
+        if not self.files:
+            messagebox.showwarning("还没选文件", "请先拖入文件/文件夹，或点「选择文件」。")
             return
         self.result = None
         self.log.delete("1.0", "end")
@@ -380,7 +464,9 @@ class App:
         self._target = 0.0
         self.bar["value"] = 0
         self.status.configure(text="准备中…")
-        self.btn.configure(state="disabled", text="正在生成…")
+        self.btn.configure(state="disabled", text="正在处理…")
+        for i in range(len(self.files)):
+            self._set_status(i, "等待")
         for w in self.actions.winfo_children():
             w.destroy()
         self.worker = threading.Thread(target=self._run, daemon=True)
@@ -391,31 +477,50 @@ class App:
 
         old = sys.stderr
         sys.stderr = QueueWriter(self.queue)
-
-        def progress(frac: float, msg: str) -> None:
-            self.queue.put(("progress", (frac, msg)))
-
+        n = len(self.files)
+        outputs: list[Path] = []
+        failures: list[tuple[str, str]] = []
         try:
             model = "htdemucs_ft" if self.quality.get() == "hq" else "htdemucs"
-            if self.out_var.get().strip():
-                out_dir = Path(self.out_var.get().strip())
-            else:
-                out_dir = self.audio_path.parent / f"{self.audio_path.stem}_鼓谱"
             mode = self.vote_mode.get()
-            num, den = (int(x) for x in self.meter.get().split("/"))
-            res = run(
-                self.audio_path,
-                out_dir=out_dir,
-                model_name=model,
-                device="cpu",
-                title=self.audio_path.stem,
-                ensemble=7 if mode in ("multi", "deep") else 1,
-                audio_runs=3 if mode == "deep" else 1,
-                cleanup=not self.keep_stems.get(),
-                progress=progress,
-                time_sig=(num, den),
-            )
-            self.queue.put(("done", res))
+            base_out = Path(self.out_var.get().strip()) if self.out_var.get().strip() else None
+            meter = self.meter.get()
+            if meter == "auto":
+                time_sig: tuple[int, int] | str = "auto"
+            else:
+                num, den = (int(x) for x in meter.split("/"))
+                time_sig = (num, den)
+
+            for i, src in enumerate(self.files):
+                self.queue.put(("item", (i, "处理中…", "run")))
+                self.queue.put(("progress", ((i + 0.01) / n, f"[{i + 1}/{n}] {src.name}")))
+
+                def progress(frac: float, msg: str, _i=i) -> None:
+                    self.queue.put(("progress", ((_i + frac) / n, f"[{_i + 1}/{n}] {msg}")))
+
+                out_dir = (base_out / f"{src.stem}_鼓谱") if base_out else (src.parent / f"{src.stem}_鼓谱")
+                try:
+                    res = run(
+                        src,
+                        out_dir=out_dir,
+                        model_name=model,
+                        device="cpu",
+                        title=src.stem,
+                        ensemble=7 if mode in ("multi", "deep") else 1,
+                        audio_runs=3 if mode == "deep" else 1,
+                        cleanup=not self.keep_stems.get(),
+                        progress=progress,
+                        time_sig=time_sig,
+                    )
+                    pdf = res.get("pdf")
+                    outputs.append(pdf or res.get("mscx"))
+                    self.queue.put(("item", (i, "完成", "done")))
+                except Exception as exc:
+                    failures.append((src.name, str(exc)))
+                    self.queue.put(("item", (i, "失败", "fail")))
+                    self.queue.put(("log", f"\n[失败] {src.name}: {exc}\n"))
+                self.queue.put(("progress", ((i + 1) / n, f"[{i + 1}/{n}] 完成")))
+            self.queue.put(("done", {"outputs": outputs, "failures": failures, "count": n}))
         except Exception:
             self.queue.put(("error", traceback.format_exc()))
         finally:
@@ -427,6 +532,9 @@ class App:
                 kind, payload = self.queue.get_nowait()
                 if kind == "log":
                     self._log(payload)
+                elif kind == "item":
+                    idx, text, tag = payload
+                    self._set_status(idx, text, tag)
                 elif kind == "progress":
                     frac, msg = payload
                     self._target = frac * 100
@@ -451,20 +559,22 @@ class App:
         self.result = res
         self._target = 100.0
         self.bar["value"] = 100
-        self.status.configure(text="完成")
+        outputs = res.get("outputs") or []
+        failures = res.get("failures") or []
+        count = res.get("count", len(outputs))
+        self.status.configure(text=f"完成：成功 {len(outputs)} / {count}" +
+                              (f"，失败 {len(failures)}" if failures else ""))
         self.btn.configure(state="normal", text="开始生成鼓谱")
-        pdf = res.get("pdf")
-        self._log("\n完成。\n")
-        for k, v in res.items():
-            if v:
-                self._log(f"{k:5s}: {v}\n")
-        if pdf:
-            ttk.Button(self.actions, text="打开 PDF", command=lambda: self._open(pdf)).pack(side="left")
-        anchor = pdf or res.get("mscx")
-        ttk.Button(self.actions, text="打开输出文件夹",
-                   command=lambda: self._open_folder(anchor)).pack(side="left", padx=8)
-        if self.open_pdf_when_done.get() and pdf:
-            self._open(pdf)
+        self._log(f"\n全部完成：成功 {len(outputs)}，失败 {len(failures)}\n")
+        for name, err in failures:
+            self._log(f"  [失败] {name}: {err}\n")
+        if outputs:
+            ttk.Button(self.actions, text="打开第一个 PDF",
+                       command=lambda: self._open(outputs[0])).pack(side="left")
+            ttk.Button(self.actions, text="打开输出文件夹",
+                       command=lambda: self._open_folder(outputs[0])).pack(side="left", padx=8)
+            if self.open_pdf_when_done.get():
+                self._open(outputs[0])
 
     def _fail(self, tb: str) -> None:
         self.status.configure(text="出错了")
@@ -496,7 +606,12 @@ def main() -> None:
     root.after(350, lambda: apply_dark_titlebar(root))
     if len(sys.argv) > 1:
         p = Path(sys.argv[1])
-        if p.exists():
+        if p.is_dir():
+            app.add_folder(p)
+            if app.files:
+                app.audio_path = app.files[0]
+            app._refresh_tree()
+        elif p.exists():
             app.set_file(p)
     root.mainloop()
 

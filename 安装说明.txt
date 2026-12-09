@@ -1,0 +1,57 @@
+DrumScoreAI —— 把一首歌自动变成鼓谱
+=====================================
+
+【这个压缩包里有什么】
+
+  DrumScoreAI\              程序本体
+    DrumScoreAI.exe          双击这个启动（深色界面）
+    启动鼓谱生成器.bat        备用启动方式
+    setup.ps1                第一次用要先跑这个（装运行环境）
+    安装说明.txt              就是你正在看的这个文件
+    README.md                完整说明
+    docs\SETUP.md            环境细节
+    vendor\musescore\        内置的 MuseScore（导 PDF 用，免安装）
+    models\demucs\           内置的 Demucs 权重（分轨用，约 400MB）
+    dsai\  demucs-main\  ADTOF-pytorch-main\   源码
+
+【第一次使用：三步】
+
+  1. 装 Python 3.10 或更高版本（建议 3.12/3.13）：
+     https://www.python.org/downloads/
+     安装时勾选 "Add python.exe to PATH"。
+
+  2. 在这个文件夹里，右键 setup.ps1 → "使用 PowerShell 运行"。
+     （如果提示脚本被禁止，就在 PowerShell 里执行：
+        powershell -ExecutionPolicy Bypass -File .\setup.ps1 ）
+     它会自动建虚拟环境、装依赖，大约 5-15 分钟，需要联网。
+     装完最后会打印 REGRESSION OK。
+
+  3. 双击 DrumScoreAI.exe 启动。把 mp3/flac 拖进窗口，点「开始生成鼓谱」。
+
+【怎么用】
+
+  - 单个文件：拖进去 → 点开始
+  - 整个文件夹：点「选择文件夹…」，列表里会列出所有音频，逐个处理
+  - 输出：每个歌曲旁边生成 歌名_鼓谱\ 文件夹，里面有 PDF / MuseScore 工程 / MIDI
+  - 拍号默认「自动」（以 4/4 为主，明显三拍子才切 3/4），也可以手动指定
+  - 投票模式：无投票（最快）/ 多参数投票 / 深度投票（最干净，约 7 分钟/首）
+
+【常见问题】
+
+  Q: 双击 exe 没反应？
+  A: 说明还没跑 setup.ps1，或者 .venv 没装好。先跑一遍 setup.ps1。
+
+  Q: 提示找不到 MuseScore？
+  A: 压缩包里自带了 vendor\musescore，确认这个目录还在。
+     也可以自己装 MuseScore 4，然后改 dsai\config.py 里的路径。
+
+  Q: 分轨很慢？
+  A: CPU 版 torch，一首 4 分钟的歌约 1-1.5 分钟分轨。
+     有 NVIDIA 显卡可以装 CUDA 版 torch 提速（见 docs\SETUP.md）。
+
+  Q: 谱子不准？
+  A: 自动转录不是 100% 准确，底鼓/军鼓/踩镲主干通常没问题，
+     加花、弱奏、边击需要人工在 MuseScore 里补。
+
+【说明】
+  本项目仅供个人学习与音乐分析使用。请勿用于传播受版权保护的乐谱。

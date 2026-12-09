@@ -35,7 +35,7 @@ def analyse(
     ensemble: int = ENSEMBLE_RUNS,
     audio_runs: int = 1,
     progress=None,
-    time_sig: tuple[int, int] = (4, 4),
+    time_sig: tuple[int, int] | str = "auto",
 ):
     work.mkdir(parents=True, exist_ok=True)
 
@@ -74,6 +74,11 @@ def analyse(
     _log("[3/4] beat grid + groove inference ...")
     emit(0.66, "节拍 / 小节网格…")
     onsets = pick_peaks(acts[0])
+    if isinstance(time_sig, str):
+        from .beats import suggest_meter
+        num, den, _detail = suggest_meter(str(drums), onsets)
+        time_sig = (num, den)
+        _log(f"      auto meter -> {num}/{den}")
     grid = estimate(str(drums), time_sig=time_sig)
     grid = find_downbeat_phase(grid, onsets)
 
@@ -162,7 +167,7 @@ def run(
     audio_runs: int = 1,
     cleanup: bool = False,
     progress=None,
-    time_sig: tuple[int, int] = (4, 4),
+    time_sig: tuple[int, int] | str = "auto",
 ) -> dict[str, Path]:
     src = Path(src)
     out_dir = Path(out_dir or (config.OUT / src.stem))

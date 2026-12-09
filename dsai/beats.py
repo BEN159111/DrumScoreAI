@@ -130,3 +130,44 @@ def find_downbeat_phase(grid: Grid, onsets, t0_search: float | None = None) -> G
     print(f"[beats] {grid.beats_per_bar}/{grid.beat_type} phase={best[1]} "
           f"score={best[0]:.1f} t0={grid.t0:.2f}s bars={grid.n_bars}")
     return grid
+
+
+def _accent_signal(onsets, grid: Grid) -> np.ndarray:
+    """Per-beat accent strength (kick/snare/crash weighted)."""
+    period = grid.beat_period
+    last = max(o.time for o in onsets) if onsets else grid.t0
+    n = int((last - grid.t0) / period) + 2
+    a = np.zeros(max(8, n))
+    weights = {"kick": 1.0, "snare": 0.8, "crash": 1.2, "tom": 0.4, "hihat": 0.15}
+    for o in onsets:
+        idx = int(round((o.time - grid.t0) / period))
+        if 0 <= idx < len(a):
+            a[idx] += weights.get(o.cls, 0.2) * min(1.0, o.strength)
+    a -= a.mean()
+    return a
+
+
+def _autocorr(x: np.ndarray, lag: int) -> float:
+    if lag <= 0 or lag >= len(x):
+        return 0.0
+    denom = float(np.dot(x, x)) + 1e-9
+    return float(np.dot(x[:-lag], x[lag:]) / denom)
+
+
+def suggest_meter(drums_wav: str, onsets) -> tuple[int, int, dict]:
+    """Very conservative meter guess: keep 4/4 unless 3/4 is clearly periodic.
+
+    Drums alone cannot separate 2/4 from 4/4, so 4/4 is kept as the default and
+    only a strong 3-beat periodicity switches the meter.
+    """
+    g44 = find_downbeat_phase(estimate(drums_wav, time_sig=(4, 4)), onsets)
+    a = _accent_signal(onsets, g44)
+    r4 = _autocorr(a, 4) + 0.5 * _autocorr(a, 8)
+    r3 = _autocorr(a, 3) + 0.5 * _autocorr(a, 6)
+    detail = {"r4": r4, "r3": r3}
+    print(f"[meter] autocorrelation 4-beat={r4:+.3f}  3-beat={r3:+.3f}")
+    # be very conservative: only a dominant 3-beat periodicity switches the meter
+    if r3 > 0.35 and r3 > r4 * 2.0:
+        print("[meter] 3-beat periodicity dominates -> 3/4")
+        return 3, 4, detail
+    return 4, 4, detail
