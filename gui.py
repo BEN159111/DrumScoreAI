@@ -71,6 +71,24 @@ def enable_dpi_awareness() -> float:
         return 1.0
 
 
+def enable_dark_app_mode() -> None:
+    """Ask Windows to treat the whole window frame as dark (removes the light 2px border)."""
+    try:
+        uxtheme = ctypes.WinDLL("uxtheme.dll")
+        set_mode = uxtheme[135]          # SetPreferredAppMode (Win10 1903+)
+        set_mode.restype = ctypes.c_int
+        set_mode.argtypes = [ctypes.c_int]
+        for mode in (2, 1):              # 2 = ForceDark, 1 = AllowDark
+            if set_mode(mode) != 0:
+                return
+        try:
+            uxtheme[136]()               # FlushMenuThemes
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
 def apply_dark_titlebar(root) -> None:
     """Paint the native title bar dark, drop the light border / rounded corners."""
     try:
@@ -88,12 +106,29 @@ def apply_dark_titlebar(root) -> None:
         text = ctypes.c_int(0x00ECEAE6)
         dwm.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption), 4)
         dwm.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(text), 4)
-        # 36 = border colour: DWMWA_COLOR_NONE (0xFFFFFFFE) removes the white line
-        no_border = ctypes.c_int(-2)
-        dwm.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(no_border), 4)
-        # 33 = corner preference: 1 = DWMWCP_DONOTROUND
-        square = ctypes.c_int(1)
-        dwm.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(square), 4)
+        # 36 = border colour. DWMWA_COLOR_NONE (0xFFFFFFFE) is rejected on some
+        # builds, so fall back to the caption colour, which hides the light line.
+        none_color = ctypes.c_int(-2)
+        ok = dwm.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(none_color), 4)
+        if ok != 0:
+            dark = ctypes.c_int(0x00201F1C)
+            dwm.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(dark), 4)
+        # 33 = corner preference: 2 = DWMWCP_ROUND (keep the rounded look)
+        rounded = ctypes.c_int(2)
+        dwm.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(rounded), 4)
+        # classic non-client frame: opt this window into the dark theme, otherwise
+        # Windows paints a 2px light border no matter what DWMWA_BORDER_COLOR says
+        try:
+            ux = ctypes.WinDLL("uxtheme.dll")
+            allow = ux[133]                       # AllowDarkModeForWindow
+            allow.argtypes = [ctypes.c_void_p, ctypes.c_bool]
+            allow.restype = ctypes.c_bool
+            allow(hwnd, True)
+            set_theme = ux.SetWindowTheme
+            set_theme.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
+            set_theme(hwnd, "DarkMode_Explorer", None)
+        except Exception:
+            pass
         # never force the window on top
         root.attributes("-topmost", False)
     except Exception:
@@ -675,12 +710,15 @@ class App:
 
 
 def main() -> None:
+    enable_dark_app_mode()
     scale = enable_dpi_awareness()
     root = TkinterDnD.Tk() if _HAS_DND else tk.Tk()
     try:
         root.tk.call("tk", "scaling", scale * 1.3333)
     except Exception:
         pass
+    # Windows only applies the dark frame if the attribute is set before the
+    # window is first shown, otherwise the 2px border stays light.
     app = App(root, scale)
     apply_dark_titlebar(root)
     # the frame is sometimes re-created once the window is mapped: re-apply
