@@ -72,23 +72,32 @@ def enable_dpi_awareness() -> float:
 
 
 def apply_dark_titlebar(root) -> None:
-    """Paint the native title bar dark (Windows 10/11)."""
+    """Paint the native title bar dark, drop the light border / rounded corners."""
     try:
         root.update_idletasks()
         hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
         if not hwnd:
             hwnd = root.winfo_id()
+        dwm = ctypes.windll.dwmapi
         on = ctypes.c_int(1)
         # 20 = DWMWA_USE_IMMERSIVE_DARK_MODE, 19 = same on older Win10 builds
         for attr in (20, 19):
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(on), ctypes.sizeof(on))
-        # 35 = caption colour, 36 = border colour, 34 = text colour (Win11)
-        caption = ctypes.c_int(0x00201F1C)   # 0x00BBGGRR
-        border = ctypes.c_int(0x00201F1C)
+            dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(on), ctypes.sizeof(on))
+        # 35 = caption colour (0x00BBGGRR), 34 = caption text colour
+        caption = ctypes.c_int(0x00201F1C)
         text = ctypes.c_int(0x00ECEAE6)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption), 4)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(border), 4)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(text), 4)
+        dwm.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption), 4)
+        dwm.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(text), 4)
+        # 36 = border colour: DWMWA_COLOR_NONE (0xFFFFFFFE) removes the white line
+        no_border = ctypes.c_int(-2)
+        dwm.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(no_border), 4)
+        # 33 = corner preference: 1 = DWMWCP_DONOTROUND
+        square = ctypes.c_int(1)
+        dwm.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(square), 4)
+        # never force the window on top
+        root.attributes("-topmost", False)
+    except Exception:
+        pass
     except Exception:
         pass
 
