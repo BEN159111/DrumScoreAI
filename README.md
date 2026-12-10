@@ -1,5 +1,9 @@
 # DrumScoreAI
 
+把音频自动转换成鼓谱的工具，输出 MuseScore 工程、PDF 与 MIDI。
+
+可直接运行的 Windows 整合包（517 MB，内含 MuseScore 与分轨模型）：[Releases](https://github.com/BEN159111/DrumScoreAI/releases/latest)
+
 ## 用到的开源项目
 
 | 项目 | 用途 | 许可 |
