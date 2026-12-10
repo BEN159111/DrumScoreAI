@@ -8,7 +8,7 @@
 
 ## 📦 下载（不会用代码的直接下这个）
 
-**[⬇ Download DrumScoreAI v1.0（Windows 整合包，517MB）](../../releases/latest)**
+**[⬇ Download DrumScoreAI v1.0（Windows 整合包，517MB）](https://github.com/BEN159111/DrumScoreAI/releases/latest)**
 
 整合包里已经包含 Python 运行环境搭建脚本、**MuseScore**、**Demucs 分轨模型**，解压后右键运行 `setup.ps1`，再双击 `DrumScoreAI.exe` 即可，不需要另外安装任何东西。
 
@@ -200,7 +200,7 @@ git add .gitattributes
 ⚠️ 但这会占 **≈720MB** LFS 配额（GitHub 免费额度 1GB 存储 + 1GB/月流量），克隆也很慢。
 更常见的做法是把这两个目录打成 zip 放到 **Release** 里，README 里给下载链接。
 
-本项目就是这么做的：代码在仓库，517MB 整合包在 [Releases](../../releases)。
+本项目就是这么做的：代码在仓库，517MB 整合包在 [Releases](https://github.com/BEN159111/DrumScoreAI/releases)。
 
 ---
 
