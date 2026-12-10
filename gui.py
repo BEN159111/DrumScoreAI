@@ -137,6 +137,10 @@ def apply_dark_titlebar(root) -> None:
         pass
 
 
+class _Cancelled(Exception):
+    """Raised inside the worker when the user presses 停止."""
+
+
 class QueueWriter:
     def __init__(self, q: queue.Queue):
         self.q = q
@@ -250,6 +254,9 @@ class App:
 
         self.queue: queue.Queue = queue.Queue()
         self.files: list[Path] = []
+        self.done: set[str] = set()      # files that already produced a chart
+        self.cancel = False
+        self.current_src: Path | None = None
         self.running = False
         self.audio_path: Path | None = None
         self.result: dict[str, Path] | None = None
@@ -366,6 +373,16 @@ class App:
         self.tree.tag_configure("done", foreground="#4ad08a")
         self.tree.tag_configure("run", foreground="#e6c65c")
         self.tree.tag_configure("fail", foreground="#ff6b6b")
+        self.tree.bind("<Button-3>", self._on_right_click)
+        self.tree.bind("<Delete>", lambda _e: self._remove_selected())
+
+        self.menu = tk.Menu(self.root, tearoff=0, bg=PANEL2, fg=FG,
+                            activebackground=ACCENT, activeforeground="#ffffff",
+                            bd=0, relief="flat",
+                            font=("Microsoft YaHei UI", int(10 * s)))
+        self.menu.add_command(label="清除此项目", command=self._remove_selected)
+        self.menu.add_separator()
+        self.menu.add_command(label="打开所在文件夹", command=self._open_selected_folder)
 
         # ---- settings
         box = ttk.Frame(self.root)
@@ -423,9 +440,14 @@ class App:
         ttk.Checkbutton(row4, text="完成后打开 PDF", variable=self.open_pdf_when_done).pack(
             side="left", padx=(int(12 * s), 0))
 
-        self.btn = ttk.Button(self.root, text="开始生成鼓谱", style="Accent.TButton",
+        runbar = ttk.Frame(self.root)
+        runbar.pack(fill="x", padx=pad, pady=(int(4 * s), int(8 * s)))
+        self.btn = ttk.Button(runbar, text="开始生成鼓谱", style="Accent.TButton",
                               command=self.start)
-        self.btn.pack(fill="x", padx=pad, pady=(int(4 * s), int(8 * s)))
+        self.btn.pack(side="left", fill="x", expand=True)
+        self.stop_btn = ttk.Button(runbar, text="停止", command=self.request_stop,
+                                   state="disabled", width=8)
+        self.stop_btn.pack(side="left", padx=(int(8 * s), 0))
 
         prog = ttk.Frame(self.root)
         prog.pack(fill="x", padx=pad)
@@ -491,6 +513,55 @@ class App:
         else:
             self._refresh_tree()
 
+    # ---- list selection helpers -------------------------------------------
+    def _selected_index(self) -> int | None:
+        sel = self.tree.selection()
+        if not sel:
+            return None
+        try:
+            return int(sel[0])
+        except (TypeError, ValueError):
+            return None
+
+    def _on_right_click(self, event) -> None:
+        row = self.tree.identify_row(event.y)
+        if row:
+            self.tree.selection_set(row)
+        idx = self._selected_index()
+        self.menu.entryconfigure("清除此项目", state="normal" if idx is not None else "disabled")
+        try:
+            self.menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            self.menu.grab_release()
+
+    def _remove_selected(self) -> None:
+        idx = self._selected_index()
+        if idx is None or idx >= len(self.files):
+            return
+        target = self.files[idx]
+        if self.running and self.current_src is not None and target == self.current_src:
+            messagebox.showinfo("正在处理", "这首歌正在生成，等它结束或点「停止」后再移除。")
+            return
+        self.files.pop(idx)
+        self.done.discard(str(target))
+        if self.running:
+            # keep the running item's row state, then rebuild the mapping
+            self._refresh_tree()
+            if self.current_src in self.files:
+                cur = self.files.index(self.current_src)
+                self._set_status(cur, "处理中…", "run")
+        else:
+            self._refresh_tree()
+        self._log(f"[列表] 已移除：{target.name}\n")
+
+    def _open_selected_folder(self) -> None:
+        idx = self._selected_index()
+        if idx is None or idx >= len(self.files):
+            return
+        folder = self.files[idx].parent
+        if folder.exists():
+            os.startfile(str(folder))  # noqa: S606
+
     def add_folder(self, folder: Path) -> int:
         exts = {".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".wma", ".aiff", ".ape"}
         n = 0
@@ -506,6 +577,7 @@ class App:
             messagebox.showinfo("正在处理", "批量处理进行中，等全部结束再清空列表。")
             return
         self.files.clear()
+        self.done.clear()
         self.audio_path = None
         self._refresh_tree()
 
@@ -529,7 +601,10 @@ class App:
         """Rebuild the whole list (only safe while idle)."""
         self.tree.delete(*self.tree.get_children())
         for i, p in enumerate(self.files):
-            self.tree.insert("", "end", iid=str(i), values=(p.name, "等待"))
+            finished = str(p) in self.done
+            self.tree.insert("", "end", iid=str(i),
+                             values=(p.name, "完成" if finished else "等待"),
+                             tags=("done",) if finished else ())
         self._update_count()
 
     def _append_rows(self) -> None:
@@ -537,7 +612,10 @@ class App:
         existing = set(self.tree.get_children())
         for i, p in enumerate(self.files):
             if str(i) not in existing:
-                self.tree.insert("", "end", iid=str(i), values=(p.name, "等待"))
+                finished = str(p) in self.done
+                self.tree.insert("", "end", iid=str(i),
+                                 values=(p.name, "完成" if finished else "等待"),
+                                 tags=("done",) if finished else ())
         self.tree.yview_moveto(1.0)
         self._update_count()
 
@@ -561,21 +639,36 @@ class App:
         if not self.files:
             messagebox.showwarning("还没选文件", "请先拖入文件/文件夹，或点「选择文件」。")
             return
+        pending = [p for p in self.files if str(p) not in self.done]
+        if not pending:
+            messagebox.showinfo("没有待处理的文件",
+                                "列表里的歌曲都已经生成过鼓谱了。\n如需重新处理，请先「清空列表」再加入。")
+            return
         self.result = None
         self.log.delete("1.0", "end")
         self._tick_value = 0.0
         self._target = 0.0
         self.bar["value"] = 0
-        self.status.configure(text="准备中…")
+        self.cancel = False
+        self.status.configure(text=f"准备中…（跳过 {len(self.files) - len(pending)} 首已完成）")
         self.btn.configure(state="disabled", text="正在处理…")
+        self.stop_btn.configure(state="normal")
         self.running = True
         self._update_count()
-        for i in range(len(self.files)):
-            self._set_status(i, "等待")
+        for i, p in enumerate(self.files):
+            if str(p) not in self.done:
+                self._set_status(i, "等待")
         for w in self.actions.winfo_children():
             w.destroy()
         self.worker = threading.Thread(target=self._run, daemon=True)
         self.worker.start()
+
+    def request_stop(self) -> None:
+        if not self.running:
+            return
+        self.cancel = True
+        self.stop_btn.configure(state="disabled", text="正在停止…")
+        self.status.configure(text="正在停止：当前这一步结束后停下…")
 
     def _run(self) -> None:
         from dsai.pipeline import run
@@ -595,15 +688,25 @@ class App:
                 num, den = (int(x) for x in meter.split("/"))
                 time_sig = (num, den)
 
-            # the list can grow while we run: re-read len(self.files) every step
+            # the list can grow / shrink while we run: locate the next pending
+            # item by identity rather than trusting a stale index
             i = 0
             while i < len(self.files):
+                if self.cancel:
+                    break
                 src = self.files[i]
+                if str(src) in self.done:      # already charted in an earlier run
+                    self.queue.put(("item", (i, "完成", "done")))
+                    i += 1
+                    continue
+                self.current_src = src
                 n = len(self.files)
                 self.queue.put(("item", (i, "处理中…", "run")))
                 self.queue.put(("progress", ((i + 0.01) / n, f"[{i + 1}/{n}] {src.name}")))
 
                 def progress(frac: float, msg: str, _i=i) -> None:
+                    if self.cancel:
+                        raise _Cancelled()
                     total = max(1, len(self.files))
                     self.queue.put(("progress", ((_i + frac) / total, f"[{_i + 1}/{total}] {msg}")))
 
@@ -623,16 +726,27 @@ class App:
                     )
                     pdf = res.get("pdf")
                     outputs.append(pdf or res.get("mscx"))
+                    self.done.add(str(src))
                     self.queue.put(("item", (i, "完成", "done")))
+                except _Cancelled:
+                    self.queue.put(("item", (i, "已停止", "fail")))
+                    self.cancel = True
+                    break
                 except Exception as exc:
                     failures.append((src.name, str(exc)))
                     self.queue.put(("item", (i, "失败", "fail")))
                     self.queue.put(("log", f"\n[失败] {src.name}: {exc}\n"))
-                i += 1
+                # re-locate the finished item: the user may have deleted rows
+                try:
+                    i = self.files.index(src) + 1
+                except ValueError:
+                    i = min(i + 1, len(self.files))
                 n = len(self.files)
                 self.queue.put(("progress", (i / max(1, n), f"[{i}/{n}] 完成")))
+            self.current_src = None
             self.queue.put(("done", {"outputs": outputs, "failures": failures,
-                                     "count": len(self.files)}))
+                                     "count": len(self.files),
+                                     "cancelled": self.cancel}))
         except Exception:
             self.queue.put(("error", traceback.format_exc()))
         finally:
@@ -670,16 +784,27 @@ class App:
     def _finish(self, res: dict) -> None:
         self.result = res
         self.running = False
+        self.cancel = False
         self._update_count()
         self._target = 100.0
         self.bar["value"] = 100
         outputs = res.get("outputs") or []
         failures = res.get("failures") or []
+        cancelled = res.get("cancelled", False)
         count = res.get("count", len(outputs))
-        self.status.configure(text=f"完成：成功 {len(outputs)} / {count}" +
-                              (f"，失败 {len(failures)}" if failures else ""))
+        finished = sum(1 for p in self.files if str(p) in self.done)
+        left = max(0, len(self.files) - finished)
+        if cancelled:
+            self.status.configure(text=f"已停止：已完成 {finished} 首，"
+                                       f"还有 {left} 首未处理")
+        else:
+            self.status.configure(text=f"完成：成功 {len(outputs)} / {count}" +
+                                  (f"，失败 {len(failures)}" if failures else ""))
         self.btn.configure(state="normal", text="开始生成鼓谱")
-        self._log(f"\n全部完成：成功 {len(outputs)}，失败 {len(failures)}\n")
+        self.stop_btn.configure(state="disabled", text="停止")
+        self._log(f"\n{'已停止' if cancelled else '全部完成'}：本次成功 {len(outputs)}"
+                  f"，失败 {len(failures)}；列表共 {len(self.files)} 首，"
+                  f"已完成 {finished} 首，未处理 {left} 首\n")
         for name, err in failures:
             self._log(f"  [失败] {name}: {err}\n")
         if outputs:
@@ -687,14 +812,16 @@ class App:
                        command=lambda: self._open(outputs[0])).pack(side="left")
             ttk.Button(self.actions, text="打开输出文件夹",
                        command=lambda: self._open_folder(outputs[0])).pack(side="left", padx=8)
-            if self.open_pdf_when_done.get():
+            if self.open_pdf_when_done.get() and not cancelled:
                 self._open(outputs[0])
 
     def _fail(self, tb: str) -> None:
         self.running = False
+        self.cancel = False
         self._update_count()
         self.status.configure(text="出错了")
         self.btn.configure(state="normal", text="开始生成鼓谱")
+        self.stop_btn.configure(state="disabled", text="停止")
         self._log("\n出错了：\n" + tb)
         messagebox.showerror("生成失败", tb.splitlines()[-1] if tb else "未知错误")
 
