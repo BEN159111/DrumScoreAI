@@ -6,6 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  # the runners default to cp1252/cp437 consoles, which cannot print the
+  # Chinese help text
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+
 jobs:
   check:
     runs-on: windows-latest
