@@ -1,5 +1,6 @@
 # DrumScoreAI · 一键鼓谱生成器
 
+![CI](https://github.com/BEN159111/DrumScoreAI/actions/workflows/ci.yml/badge.svg)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
 ![License](https://img.shields.io/badge/license-MIT-green)
