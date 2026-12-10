@@ -1,8 +1,25 @@
 # DrumScoreAI · 一键鼓谱生成器
 
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Release](https://img.shields.io/github/v/release/BEN159111/DrumScoreAI)
+![Downloads](https://img.shields.io/github/downloads/BEN159111/DrumScoreAI/total)
+
 把一首歌（mp3 / wav / flac / m4a …）丢进去，自动输出**可直接打印的鼓谱 PDF**、**可编辑的 MuseScore 工程**和**MIDI 鼓轨**。
 
 这是为你「UVR 分轨 → 鼓点识别 → 鼓谱制作」这条流程做的全自动版本：不用再手动开 UVR、REAPER、MuseScore 来回倒腾。
+
+| | |
+|---|---|
+| **输入** | mp3 / flac / wav / m4a（单曲，或一整个文件夹批量） |
+| **输出** | 五线鼓谱 PDF + MuseScore 工程 + MIDI |
+| **耗时** | 一首 4 分钟的歌约 1.5 分钟；最干净的模式约 7 分钟 |
+| **要装什么** | 整合包内置 MuseScore 与分轨模型，双击即用 |
+| **要联网吗** | 不用（首次装环境除外） |
+| **要懂鼓 / 懂代码吗** | 都不用 |
+
+能自动识别：**底鼓、军鼓、踩镲、高音镲、叮叮镲、嗵鼓**，支持整文件夹批量处理、处理途中追加歌曲。
 
 ![界面](docs/images/gui.png)
 
@@ -219,3 +236,7 @@ git add .gitattributes
 ---
 
 *本项目仅供个人学习与音乐分析使用，请勿用于传播受版权保护的乐谱。*
+
+## 许可证
+
+[MIT](LICENSE) © 2026 BEN159111

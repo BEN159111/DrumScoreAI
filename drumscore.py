@@ -8,8 +8,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from dsai.pipeline import run  # noqa: E402
-
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="把一首歌自动转成鼓谱（PDF + MIDI）")
@@ -26,6 +24,9 @@ def main() -> int:
     ap.add_argument("--composer", default="", help="作者/乐队")
     ap.add_argument("--keep-work", action="store_true", help="保留中间文件")
     args = ap.parse_args()
+
+    # imported after argument parsing: --help then works without torch/librosa
+    from dsai.pipeline import run
 
     src = Path(args.audio)
     if not src.exists():
